@@ -5,6 +5,7 @@ temp/
 test-results/
 playwright-report/
 todo.md
+/docs/superpowers/plans/
 .env*
 *.local
 .DS_Store

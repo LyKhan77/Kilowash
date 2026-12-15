@@ -6,7 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Standardized the agent guide around project context, commands, conventions, and workflow. New implementation plans are excluded from version control.
+
+## 2026-12-15 — PDF Spin deployment
+
+Production commit [`e98cce3`](https://github.com/LyKhan77/Kilowash/commit/e98cce3bf0d78839b0a63b29644637b112a222bb).
+
 ### Added
+
+- **PDF Spin** accepts one supported static PDF and compresses it in a dedicated browser worker. Set the upload limit in MB or exact bytes. The previous result stays available if a retry is cancelled or fails.
+- **Pickup Counter** shows the exact target status, page preview and zoom, the Care Tag, and the downloadable PDF. If the target cannot be reached within the quality limits, the counter offers the best valid result or the original.
+- **PDF verification** covers size and structure preservation, supported input and cancellation, passive preview, and the built-bundle workflow. The production smoke check opened the preview and downloaded a 1,532,533-byte result from a 6,612,948-byte scan with a 2,000,000-byte target.
+
+## 2026-11-19 — Media workflow updates
+
+### Added
+
+- **Clarify** added local Steam DSP enhancement and a 4× Real-ESRGAN option, with optional background removal and target-size compression.
+- **Hanger Studio** added sticker outlines, drop shadows, and backdrop colors that are baked into image downloads.
+- **Bulk Basket** added sequential processing for up to 12 static images, per-image receipts, and ZIP download.
 - **Active Task Tracking & Repo Hygiene (`AGENTS.md`, `todo.md`, `.gitignore`):** Added explicit `todo.md` overwrite tracking rules in `AGENTS.md`, initialized root `todo.md`, synced `package.json` / `package-lock.json` to `1.4.0`, and added `.gitignore` for build/debug artifacts (`dist/`, `temp/`, `.playwright-mcp/`, `test-results/`).
 - **Expanded Smoke Coverage (`tests/smoke.spec.ts`):** Added Playwright smoke tests for Scene 2 Touch-Up Target-MB preservation (`BLEACH -` → PNG 0.05 MB) and `MEME VID` → `GIF Transparent` worker encoding (`TIGHT SUBJECT 50%`, `10 FPS`, `0.50 MB`).
 

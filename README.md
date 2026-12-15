@@ -1,8 +1,10 @@
 # KILOWASH // SYS-24H
 
-**100% Client-Side AI Background Remover & Target-MB Image / Video / GIF Compressor — inside an interactive 2.5D Neo-Brutalist × Swiss Style Laundromat.**
+**100% Client-Side AI Background Remover & Target-Size Image / Video / GIF / PDF Compressor — inside an interactive 2.5D Neo-Brutalist × Swiss Style Laundromat.**
 
 Drop an image, animated GIF, or short video clip into the front-load washer drum, dial in your target file size in megabytes, hit **START** on the machine, watch your media scrub and spin through a multi-stage cleaning cycle, and pick up the finished cutout hanging on the clothesline.
+
+Load one static PDF to use **Spin**. Set the target in MB or exact bytes and collect the result at the **Pickup Counter**, where you can preview pages, zoom in, check the Care Tag, and download the PDF.
 
 ---
 
@@ -20,6 +22,7 @@ Drop an image, animated GIF, or short video clip into the front-load washer drum
 - **Exact Target-MB Compression Solver**
   - **Images (`WebP Transparent`, `PNG Transparent`, `JPG Solid White`):** Uses binary search over lossy quality and adaptive resolution scaling (or `gifenc` RGBA quantization for PNG) to land cleanly below your Target MB.
   - **Videos & Memes (`GIF Transparent`, `WebM Transparent`, `Video Green Screen #00FF00`):** Encodes transparent GIFs with `gifenc` (iterative color palette & scale tuning) and WebM/Green-Screen videos via `MediaRecorder` bitrate budgeting.
+  - **PDF Spin:** Compresses supported PDFs locally where a safe size reduction is possible. The Pickup Counter reports `TARGET MET`, `TARGET NOT MET`, or `ALREADY UNDER TARGET` and offers the best valid result or the original. Encrypted PDFs, digitally signed PDFs, and fillable forms are excluded.
 - **Procedural Laundry SFX (Web Audio API)**
   - Synthesizes mechanical dial ticks, door latch clunks, water filling, rhythmic wash sloshing, rising centrifuge turbine spins, and a completion chime—with an `SFX ON / SFX OFF` mute toggle in the top header and zero external audio files.
 - **3D Voxel Creator Spotlight (`Three.js` + `GLTFLoader`)**
@@ -31,9 +34,11 @@ Drop an image, animated GIF, or short video clip into the front-load washer drum
 
 ```mermaid
 flowchart LR
-    A["01 // Laundry Basket & Drum\nUpload / Sample Meme + Focus Crop & Trim"] --> B["02 // Wall Dispenser & Scale\nWash / Spin / Both + Target MB + Format"]
+    A["01 // Laundry Basket & Drum\nLoad File / Sample Meme + Focus Crop & Trim"] --> B["02 // Wall Dispenser & Scale\nWash / Spin / Both + Target MB + Format"]
     B --> C["03 // KW-01 Cleaning Service\nFill -> RMBG-1.4 AI Scrub -> Rinse -> Spin"]
     C --> D["04 // Drying Line Scene\nClothesline Preview + Care Tag + Download"]
+    A --> P["PDF Spin\nTarget MB or exact bytes"]
+    P --> Q["Pickup Counter\nPage Preview + Care Tag + Download"]
 ```
 
 ### Tech Stack
@@ -45,13 +50,14 @@ flowchart LR
 | **Icons** | Lucide React |
 | **In-Browser AI** | `@huggingface/transformers` (`briaai/RMBG-1.4`, WebGPU `fp16` / WASM `q8` ONNX) inside a dedicated Web Worker |
 | **GIF & Palette Engine** | `gifenc` (in the worker) + `OffscreenCanvas` + `MediaRecorder` + WebCodecs `ImageDecoder` |
+| **PDF** | `pdf-lib` in a dedicated worker and PDF.js for canvas previews |
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+ and npm
+- Node.js 24 and npm (used for local builds and verification)
 
 ### Installation & Local Development
 
