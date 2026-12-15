@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **First-Run Care Guide & 4-Step Room Tour (`src/components/CareGuideModal.tsx`, `src/components/RoomSpotlightTour.tsx`, `src/utils/onboardingStorage.ts`):** Added a non-blocking `? GUIDE` modal explaining the 3-step workflow, all 5 modes (Wash, Spin, Both, Clarify, and PDF Spin), one-click sample triggers, and an opt-in 4-step fixture spotlight tour with responsive mobile docking and `kilowash:onboarding:v1` one-time `localStorage` persistence.
+- **Built-in Sample PDF (`src/utils/samplePdf.ts`, `src/components/RoomFixtures.tsx`):** Added a `PDF` sample tag to the Laundry Basket that lazily generates a 2-page static PDF via dynamic `import('pdf-lib')` so first-time visitors can test PDF Spin and the Pickup Counter in one click.
+
 ### Changed
 
+- **Point-of-Use Mode & Format Hints (`src/App.tsx`, `src/components/LaundryMachine.tsx`, `src/components/RoomFixtures.tsx`):** Added `IMG · GIF · VID · PDF` format badges to the empty drum, updated basket and header copy to surface PDF Spin before loading a file, and turned `00 // LAUNDRY FLOW` into a live contextual hint panel driven by the hovered or active Detergent Pod.
 - Standardized the agent guide around project context, commands, conventions, and workflow. New implementation plans are excluded from version control.
 
 ## 2026-12-15 — PDF Spin deployment
