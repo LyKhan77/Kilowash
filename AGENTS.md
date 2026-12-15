@@ -9,7 +9,7 @@ This document provides context, architectural boundaries, visual rules, and veri
 - **Product:** A 100% client-side **AI Background Remover** and **Target-MB Image/Video/GIF Compressor** styled as an interactive 24-hour self-service laundromat.
 - **Zero Backend:** All inference, frame extraction, compression, and encoding run strictly in the user's browser. Never introduce server upload endpoints unless explicitly requested.
 - **Language Standard:** All user-facing copy, UI labels, tooltips, error messages, and documentation must be written in **English**.
-- **Active Task Tracking (`todo.md`):** Before starting any implementation or maintenance task batch, agents MUST maintain a local gitignored root `todo.md` listing only the tasks currently in progress. Update checkboxes as work progresses, and **always overwrite `todo.md` completely** when previous tasks are finished and a new set of tasks begins (never append endlessly to old completed backlogs).
+- **Active Task Tracking (`todo.md`):** At the start of every new task batch, including planning, implementation, and maintenance, agents MUST create or completely overwrite the gitignored root `todo.md` before doing the work. Use a checklist for the current batch only. Update it as each item starts, completes, or is blocked, and check it again before handing the task back. When resuming the same batch, continue its existing checklist. When starting a new batch, discard the previous checklist in full and never append a backlog. Keep `todo.md` local and out of commits.
 
 ---
 
