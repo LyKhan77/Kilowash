@@ -1,5 +1,7 @@
 import React, { useRef } from 'react';
-import { Film, Image as ImageIcon, Upload, Droplets, Gauge, Sparkles, Wrench, X } from 'lucide-react';
+import { FileText, Film, Image as ImageIcon, Upload, Droplets, Gauge, Sparkles, Wrench, X } from 'lucide-react';
+import { PdfTargetField, type PdfTargetFieldProps } from './PdfTargetField';
+import type { LoadedPdf } from '../types/pdf';
 import { playMechanicalClick } from '../utils/laundrySfx';
 import type {
   ClarifyEngineMode,
@@ -12,6 +14,7 @@ import type {
 
 interface LaundryBasketFixtureProps {
   media: LoadedMedia | null;
+  pdfLoad?: LoadedPdf | null;
   queue: LoadedMedia[];
   activeQueueIndex: number;
   isProcessing: boolean;
@@ -30,6 +33,7 @@ interface LaundryBasketFixtureProps {
  */
 export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
   media,
+  pdfLoad,
   queue,
   activeQueueIndex,
   isProcessing,
@@ -49,7 +53,7 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
         ref={inputRef}
         type="file"
         multiple
-        accept="image/*,video/*"
+        accept="image/*,video/*,application/pdf,.pdf"
         className="hidden"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -151,12 +155,20 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
           <Upload size={14} />
           {queue.length > 1
             ? `BATCH (${queue.length}/12)`
-            : media
+            : media || pdfLoad
             ? 'CHANGE LOAD'
             : 'LOAD BASKET'}
         </button>
 
-        {queue.length > 1 ? (
+        {pdfLoad ? (
+          <div className="mt-2 neo-card p-2 flex items-center gap-2 font-mono text-[10px] text-adaptive">
+            <FileText size={16} className="shrink-0" />
+            <div className="min-w-0">
+              <p title={pdfLoad.file.name} className="font-bold truncate">{pdfLoad.file.name}</p>
+              <p>{pdfLoad.pageCount} {pdfLoad.pageCount === 1 ? 'PAGE' : 'PAGES'} · {(pdfLoad.file.size / 1_048_576).toFixed(2)} MB</p>
+            </div>
+          </div>
+        ) : queue.length > 1 ? (
           <div
             className="mt-2 p-1.5 border-2 font-mono text-[10px] leading-tight flex flex-col gap-1 max-h-[112px] overflow-y-auto"
             style={{
@@ -234,6 +246,7 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
 
 interface WallDispenserRackFixtureProps {
   media: LoadedMedia | null;
+  pdfTarget?: Omit<PdfTargetFieldProps, 'presets' | 'disabled'>;
   cycle: LaundryCycle;
   onChangeCycle: (c: LaundryCycle) => void;
   clarify: ClarifyOptions;
@@ -255,6 +268,7 @@ const TARGET_PRESETS = [0.2, 0.5, 1.0, 2.0, 5.0, 8.0];
  */
 export const WallDispenserRackFixture: React.FC<WallDispenserRackFixtureProps> = ({
   media,
+  pdfTarget,
   cycle,
   onChangeCycle,
   clarify,
@@ -267,6 +281,7 @@ export const WallDispenserRackFixture: React.FC<WallDispenserRackFixtureProps> =
   onChangeVideoFormat,
   isProcessing,
 }) => {
+  if (pdfTarget) return <PdfTargetField {...pdfTarget} presets={TARGET_PRESETS} disabled={isProcessing} />;
   const isVideo = media?.kind === 'video';
   const spinEnabled =
     cycle === 'spin' || cycle === 'both' || (cycle === 'clarify' && clarify.withSpin);

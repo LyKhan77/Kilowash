@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
+  FolderOpen,
   ShieldCheck,
   Volume2,
   VolumeX,
@@ -13,6 +14,8 @@ import { CreatorSpotlight, type VoxelOperatorState } from './components/CreatorS
 import { LaundryMachine } from './components/LaundryMachine';
 import { LaundryBasketFixture, WallDispenserRackFixture } from './components/RoomFixtures';
 import { DryingLineScene } from './components/DryingLineScene';
+import { PdfPickupCounter } from './components/PdfPickupCounter';
+import type { PdfTargetUnit } from './components/PdfTargetField';
 import { processImageLaundry, processVideoLaundry } from './services/mediaPipeline';
 import {
   createSampleBlurryImageFile,
@@ -40,6 +43,7 @@ import type {
   VideoTrim,
   WashProgress,
 } from './types/laundry';
+import type { LoadedPdf, PdfReceipt } from './types/pdf';
 
 const DEFAULT_CROP: CropBox = { x: 0, y: 0, width: 1, height: 1 };
 
@@ -173,6 +177,12 @@ async function inspectLoadedFile(file: File): Promise<LoadedMedia> {
 
 const MAX_BATCH_IMAGES = 12;
 
+async function looksLikePdf(file: File): Promise<boolean> {
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return true;
+  const header = new TextDecoder().decode(await file.slice(0, 1024).arrayBuffer());
+  return header.includes('%PDF-');
+}
+
 function revokeMediaList(items: LoadedMedia[]): void {
   for (const item of items) {
     URL.revokeObjectURL(item.objectUrl);
@@ -187,6 +197,7 @@ function revokeReceiptList(items: LaundryReceipt[]): void {
 }
 
 export default function App() {
+  const reducedMotion = useReducedMotion();
   const [shift, setShift] = useState<ThemeShift>('day');
   const [activeScene, setActiveScene] = useState<RoomScene>('washer');
   const [cycle, setCycle] = useState<LaundryCycle>('both');
@@ -209,17 +220,27 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isGeneratingSample, setIsGeneratingSample] = useState(false);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(false);
+  const [pdfLoad, setPdfLoad] = useState<LoadedPdf | null>(null);
+  const [pdfReceipt, setPdfReceipt] = useState<PdfReceipt | null>(null);
+  const [pdfCapBytes, setPdfCapBytes] = useState(1_048_576);
+  const [pdfTargetValid, setPdfTargetValid] = useState(true);
+  const [pdfTargetUnit, setPdfTargetUnit] = useState<PdfTargetUnit>('MB');
+  const [pdfTargetDraft, setPdfTargetDraft] = useState<string | null>(null);
+  const [isInspecting, setIsInspecting] = useState(false);
 
   const media = queue[activeQueueIndex] ?? null;
   const receipt = receipts[activeReceiptIndex] ?? null;
   const prevPhaseRef = useRef<WashProgress['phase']>('idle');
   const queueRef = useRef<LoadedMedia[]>([]);
   const receiptsRef = useRef<LaundryReceipt[]>([]);
+  const intakeRef = useRef<AbortController | null>(null);
+  const pdfJobRef = useRef<AbortController | null>(null);
   queueRef.current = queue;
   receiptsRef.current = receipts;
 
   const isProcessing =
     progress.phase !== 'idle' && progress.phase !== 'done' && progress.phase !== 'error';
+  const busy = isProcessing || isInspecting;
 
   const operatorState: VoxelOperatorState = isProcessing
     ? progress.phase === 'spinning' || progress.phase === 'encoding'
@@ -229,7 +250,7 @@ export default function App() {
     ? 'drying'
     : 'idle';
 
-  const activeAccent = CYCLE_ACCENT_MAP[cycle];
+  const activeAccent = CYCLE_ACCENT_MAP[pdfLoad ? 'spin' : cycle];
 
   useEffect(() => {
     syncWashPhaseLoop(progress.phase);
@@ -257,32 +278,56 @@ export default function App() {
 
   useEffect(() => {
     return () => {
+      intakeRef.current?.abort();
+      intakeRef.current = null;
+      pdfJobRef.current?.abort();
+      pdfJobRef.current = null;
       revokeMediaList(queueRef.current);
       revokeReceiptList(receiptsRef.current);
     };
   }, []);
 
   const handleLoadFiles = async (files: File[]) => {
-    if (files.length === 0) return;
-    try {
-      setErrorMsg(null);
-      setReceipts((prev) => {
-        revokeReceiptList(prev);
-        return [];
-      });
+    if (files.length === 0 || isProcessing || pdfJobRef.current) return;
+    intakeRef.current?.abort();
+    const intake = new AbortController();
+    intakeRef.current = intake;
+    setIsInspecting(true);
+    setErrorMsg(null);
+
+    const acceptLoad = (items: LoadedMedia[], pdf: LoadedPdf | null) => {
+      if (intakeRef.current !== intake) {
+        revokeMediaList(items);
+        return false;
+      }
+      playDoorLatch();
+      setQueue((previous) => { revokeMediaList(previous); return items; });
+      setActiveQueueIndex(0);
+      setCrop(DEFAULT_CROP);
+      setPdfLoad(pdf);
+      setPdfReceipt(null);
+      setPdfTargetValid(true);
+      setPdfTargetDraft(null);
+      setReceipts((previous) => { revokeReceiptList(previous); return []; });
       setActiveReceiptIndex(0);
       setProgress(IDLE_PROGRESS);
       setActiveScene('washer');
+      return true;
+    };
+    try {
+      const pdfFlags = await Promise.all(files.map(looksLikePdf));
+      if (intakeRef.current !== intake) return;
+      if (pdfFlags.includes(true)) {
+        if (files.length !== 1) throw new Error('LOAD ONE PDF AT A TIME');
+        const { inspectPdf } = await import('./services/pdfWorkerClient');
+        const loaded = await inspectPdf(files[0], intake.signal);
+        acceptLoad([], loaded);
+        return;
+      }
 
       if (files.length === 1) {
         const loaded = await inspectLoadedFile(files[0]);
-        playDoorLatch();
-        setQueue((prev) => {
-          revokeMediaList(prev);
-          return [loaded];
-        });
-        setActiveQueueIndex(0);
-        setCrop(DEFAULT_CROP);
+        if (!acceptLoad([loaded], null)) return;
 
         if (loaded.kind === 'video') {
           setCycle((cur) => (cur === 'clarify' ? 'both' : cur));
@@ -305,7 +350,13 @@ export default function App() {
         throw new Error('Batch mode supports images only (PNG, JPG, WebP, or static GIF).');
       }
 
-      const loadedList = await Promise.all(imageCandidates.map((f) => inspectLoadedFile(f)));
+      const inspections = await Promise.allSettled(imageCandidates.map((f) => inspectLoadedFile(f)));
+      const loadedList = inspections.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      const failed = inspections.find((result) => result.status === 'rejected');
+      if (failed?.status === 'rejected') {
+        revokeMediaList(loadedList);
+        throw failed.reason;
+      }
       const staticImages = loadedList.filter((item) => item.kind === 'image');
       if (staticImages.length === 0) {
         revokeMediaList(loadedList);
@@ -315,13 +366,7 @@ export default function App() {
         revokeMediaList(loadedList.filter((item) => item.kind !== 'image'));
       }
 
-      playDoorLatch();
-      setQueue((prev) => {
-        revokeMediaList(prev);
-        return staticImages;
-      });
-      setActiveQueueIndex(0);
-      setCrop(DEFAULT_CROP);
+      if (!acceptLoad(staticImages, null)) return;
 
       const avgMB =
         staticImages.reduce((acc, item) => acc + item.sizeMB, 0) / staticImages.length;
@@ -331,7 +376,12 @@ export default function App() {
         setErrorMsg(`Batch capped at ${MAX_BATCH_IMAGES} images for browser memory safety.`);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to load file.');
+      if (intakeRef.current === intake) setErrorMsg(err instanceof Error ? err.message : 'Failed to load file.');
+    } finally {
+      if (intakeRef.current === intake) {
+        intakeRef.current = null;
+        setIsInspecting(false);
+      }
     }
   };
 
@@ -441,6 +491,13 @@ export default function App() {
 
   const handleClearMedia = () => {
     if (isProcessing) return;
+    intakeRef.current?.abort();
+    intakeRef.current = null;
+    setIsInspecting(false);
+    setPdfLoad(null);
+    setPdfReceipt(null);
+    setPdfTargetValid(true);
+    setPdfTargetDraft(null);
     playDoorLatch();
     setQueue((prev) => {
       revokeMediaList(prev);
@@ -467,8 +524,55 @@ export default function App() {
     });
   };
 
+  const handleCancelPdf = () => {
+    const job = pdfJobRef.current;
+    if (!job) return;
+    pdfJobRef.current = null;
+    job.abort();
+    setProgress(IDLE_PROGRESS);
+    setErrorMsg('PDF JOB CANCELLED.');
+    setActiveScene('washer');
+  };
+
+  const handleStartPdf = async (load: LoadedPdf, cap: number) => {
+    const job = new AbortController();
+    pdfJobRef.current = job;
+    playDoorLatch();
+    setErrorMsg(null);
+    setProgress({ phase: 'spinning', percent: 10, statusText: 'COMPRESSING PDF' });
+    try {
+      const { spinPdf } = await import('./services/pdfWorkerClient');
+      const result = await spinPdf(load, cap, job.signal, (phase) => {
+        if (pdfJobRef.current !== job) return;
+        setProgress((previous) => phase === 'checking'
+          ? { phase: 'encoding', percent: Math.max(previous.percent, 75), statusText: 'CHECKING RESULT' }
+          : { phase: 'spinning', percent: Math.max(previous.percent, 35), statusText: 'COMPRESSING PDF' });
+      });
+      if (pdfJobRef.current !== job) return;
+      setPdfReceipt({
+        ...result, pageCount: load.pageCount, fileName: load.file.name,
+        downloadName: result.finalBytes < result.originalBytes
+          ? `${load.file.name.replace(/\.[^.]+$/, '') || 'document'}-kilowash.pdf`
+          : load.file.name,
+      });
+      setProgress({ phase: 'done', percent: 100, statusText: 'SPIN COMPLETE' });
+      setActiveScene('pickup');
+    } catch (error) {
+      if (pdfJobRef.current !== job) return;
+      setErrorMsg(error instanceof Error ? error.message : 'PDF PROCESSING FAILED.');
+      setProgress({ phase: 'error', percent: 0, statusText: 'CYCLE ERROR' });
+    } finally {
+      if (pdfJobRef.current === job) pdfJobRef.current = null;
+    }
+  };
+
   const handleStartCycle = async () => {
-    if (queue.length === 0 || isProcessing) return;
+    if (busy || intakeRef.current || pdfJobRef.current) return;
+    if (pdfLoad) {
+      if (pdfTargetValid) await handleStartPdf(pdfLoad, pdfCapBytes);
+      return;
+    }
+    if (queue.length === 0) return;
     playDoorLatch();
     setErrorMsg(null);
     setReceipts((prev) => {
@@ -583,7 +687,9 @@ export default function App() {
               </h1>
               <div className="font-mono text-[10px] sm:text-[11px] mt-1 flex items-center gap-1.5 opacity-80 text-adaptive whitespace-nowrap">
                 <ShieldCheck size={12} className="shrink-0" />
-                <span>100% CLIENT-SIDE RMBG-1.4 AI • ZERO UPLOAD</span>
+                <span className={pdfLoad ? 'min-w-0 whitespace-normal' : undefined}>
+                  100% CLIENT-SIDE {pdfLoad ? 'PDF SPIN' : 'RMBG-1.4 AI'} • ZERO UPLOAD
+                </span>
               </div>
             </div>
           </div>
@@ -593,7 +699,7 @@ export default function App() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                disabled={isProcessing}
+                disabled={busy}
                 onClick={() => {
                   playMechanicalClick(640);
                   setActiveScene('washer');
@@ -610,21 +716,21 @@ export default function App() {
               </button>
               <button
                 type="button"
-                disabled={!receipt || isProcessing}
+                disabled={busy || !(pdfLoad ? pdfReceipt : receipt)}
+                aria-label={pdfLoad ? 'PICKUP COUNTER' : undefined}
                 onClick={() => {
-                  if (!receipt) return;
                   playMechanicalClick(640);
-                  setActiveScene('drying');
+                  setActiveScene(pdfLoad ? 'pickup' : 'drying');
                 }}
                 className="neo-btn w-[114px] h-[38px] font-mono text-[11px] font-bold uppercase flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor:
-                    activeScene === 'drying' ? 'var(--active-accent)' : 'var(--ui-subtle)',
-                  color: activeScene === 'drying' ? '#111111' : 'var(--ui-text)',
+                    activeScene !== 'washer' ? 'var(--active-accent)' : 'var(--ui-subtle)',
+                  color: activeScene !== 'washer' ? '#111111' : 'var(--ui-text)',
                 }}
               >
-                <Wind size={13} />
-                02 DRYING
+                {pdfLoad ? <FolderOpen size={13} /> : <Wind size={13} />}
+                {pdfLoad ? '02 PICKUP' : '02 DRYING'}
               </button>
             </div>
 
@@ -659,7 +765,7 @@ export default function App() {
 
               <CreatorSpotlight
                 operatorState={operatorState}
-                cycle={cycle}
+                cycle={pdfLoad ? 'spin' : cycle}
                 shift={shift}
               />
             </div>
@@ -668,7 +774,7 @@ export default function App() {
 
         {/* ERROR ALERT */}
         {errorMsg && (
-          <div
+          <div role="status"
             className="neo-card p-3.5 flex items-center justify-between gap-3"
             style={{ backgroundColor: '#FF5416', color: '#111111' }}
           >
@@ -695,12 +801,18 @@ export default function App() {
           }}
         >
           <AnimatePresence mode="wait">
-            {activeScene === 'washer' || !receipt ? (
+            {activeScene === 'pickup' && pdfReceipt ? (
+              <motion.div key="pickup-room" initial={reducedMotion ? false : { opacity: 0, x: 25 }}
+                animate={{ opacity: 1, x: 0 }} exit={reducedMotion ? undefined : { opacity: 0, x: 25 }}
+                transition={{ duration: reducedMotion ? 0 : 0.28 }}>
+                <PdfPickupCounter receipt={pdfReceipt} onBackToWasher={() => setActiveScene('washer')} />
+              </motion.div>
+            ) : activeScene === 'washer' || !receipt ? (
               <motion.div
                 key="washer-room"
-                initial={{ opacity: 0, x: -24 }}
+                initial={pdfLoad && reducedMotion ? false : { opacity: 0, x: -24 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -30 }}
+                exit={pdfLoad && reducedMotion ? undefined : { opacity: 0, x: -30 }}
                 transition={{ duration: 0.35 }}
                 className="flex flex-col justify-between"
               >
@@ -879,9 +991,10 @@ export default function App() {
                       <div className="self-end lg:self-start lg:-mb-3">
                         <LaundryBasketFixture
                           media={media}
+                          pdfLoad={pdfLoad}
                           queue={queue}
                           activeQueueIndex={activeQueueIndex}
-                          isProcessing={isProcessing}
+                          isProcessing={busy}
                           isGeneratingSample={isGeneratingSample}
                           onFilesSelected={handleLoadFiles}
                           onSelectQueueItem={setActiveQueueIndex}
@@ -898,7 +1011,10 @@ export default function App() {
                       <LaundryMachine
                         shift={shift}
                         media={media}
-                        cycle={cycle}
+                        pdfLoad={pdfLoad}
+                        pdfStartDisabled={isInspecting || !pdfTargetValid}
+                        onCancelPdf={handleCancelPdf}
+                        cycle={pdfLoad ? 'spin' : cycle}
                         clarify={clarify}
                         onCycleClick={handleCycleDialClick}
                         onStartCycle={handleStartCycle}
@@ -930,7 +1046,9 @@ export default function App() {
                         >
                           00 // LAUNDRY FLOW
                         </h2>
-                        <p className="font-mono text-[10px] leading-snug text-adaptive opacity-90">
+                        {pdfLoad ? <p className="font-mono text-[10px] leading-snug text-adaptive opacity-90">
+                          Set the target size, press START, and collect the PDF at the Pickup Counter.
+                        </p> : <p className="font-mono text-[10px] leading-snug text-adaptive opacity-90">
                           1. Load file → 2. Set pod &amp; MB → 3. Press{' '}
                           <strong
                             className="px-1 text-on-accent"
@@ -939,11 +1057,24 @@ export default function App() {
                             START
                           </strong>{' '}
                           on machine → 4. Output hangs to dry!
-                        </p>
+                        </p>}
                       </div>
 
                       <WallDispenserRackFixture
                         media={media}
+                        pdfTarget={pdfLoad ? {
+                          capBytes: pdfCapBytes, valid: pdfTargetValid,
+                          unit: pdfTargetUnit, draft: pdfTargetDraft,
+                          onUnitChange: (unit) => {
+                            setPdfTargetUnit(unit);
+                            if (pdfTargetValid) setPdfTargetDraft(null);
+                          },
+                          onChange: (bytes, draft) => {
+                            setPdfTargetDraft(draft);
+                            setPdfTargetValid(bytes !== null);
+                            if (bytes !== null) setPdfCapBytes(bytes);
+                          },
+                        } : undefined}
                         cycle={cycle}
                         onChangeCycle={setCycle}
                         clarify={clarify}
@@ -954,7 +1085,7 @@ export default function App() {
                         onChangeImageFormat={setImageFormat}
                         videoFormat={videoFormat}
                         onChangeVideoFormat={setVideoFormat}
-                        isProcessing={isProcessing}
+                        isProcessing={busy}
                       />
                     </div>
                   </div>

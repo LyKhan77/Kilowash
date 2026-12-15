@@ -18,7 +18,7 @@ export type ImageOutputFormat = 'webp' | 'png' | 'jpeg';
 
 export type VideoOutputFormat = 'gif' | 'webm' | 'greenscreen';
 
-export type RoomScene = 'washer' | 'drying';
+export type RoomScene = 'washer' | 'drying' | 'pickup';
 
 export interface CropBox {
   x: number;

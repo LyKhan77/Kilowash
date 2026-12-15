@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Play, UploadCloud, X, Loader2 } from 'lucide-react';
+import { FileText, Play, UploadCloud, X, Loader2 } from 'lucide-react';
+import type { LoadedPdf } from '../types/pdf';
 import type {
   ClarifyOptions,
   CropBox,
@@ -17,6 +18,9 @@ import { PreTreatBar, PreTreatCropOverlay } from './PreTreatOverlay';
 interface LaundryMachineProps {
   shift: ThemeShift;
   media: LoadedMedia | null;
+  pdfLoad?: LoadedPdf | null;
+  pdfStartDisabled?: boolean;
+  onCancelPdf?: () => void;
   cycle: LaundryCycle;
   clarify: ClarifyOptions;
   onCycleClick: () => void;
@@ -36,6 +40,9 @@ interface LaundryMachineProps {
 export const LaundryMachine: React.FC<LaundryMachineProps> = ({
   shift,
   media,
+  pdfLoad,
+  pdfStartDisabled = false,
+  onCancelPdf,
   cycle,
   clarify,
   onCycleClick,
@@ -56,6 +63,8 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
 
   const isProcessing =
     progress.phase !== 'idle' && progress.phase !== 'done' && progress.phase !== 'error';
+  const loaded = Boolean(media || pdfLoad);
+  const startDisabled = !loaded || isProcessing || pdfStartDisabled;
 
   const isFilling = progress.phase === 'filling';
   const isWashing =
@@ -69,6 +78,7 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
   const isFastCentrifuge =
     isSpinPhase &&
     (cycle === 'spin' || cycle === 'both' || (cycle === 'clarify' && clarify.withSpin));
+  const shakeChassis = isProcessing && !pdfLoad;
 
   const dialAngles: Record<LaundryCycle, number> = {
     wash: -52,
@@ -79,7 +89,7 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
 
   const activeFormat =
     media?.kind === 'video' ? videoFormat.toUpperCase() : imageFormat.toUpperCase();
-  const idleReadout = !media
+  const idleReadout = pdfLoad ? (progress.phase === 'done' ? 'SPIN COMPLETE' : 'PDF // SPIN') : !media
     ? `IDLE // LOAD MEDIA (${cycle.toUpperCase()})`
     : cycle === 'wash'
     ? `WASH // RMBG-1.4 AI (${activeFormat})`
@@ -90,7 +100,7 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
     : `TARGET: ${targetMB.toFixed(2)} MB | ${activeFormat}`;
 
   const doorOpenAngle =
-    !isProcessing && (isDragOver || (!media && isHovered)) ? -26 : 0;
+    !isProcessing && (isDragOver || (!loaded && isHovered)) ? -26 : 0;
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -122,12 +132,12 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
   return (
     <motion.div
       animate={
-        isFastCentrifuge
+        shakeChassis && isFastCentrifuge
           ? {
               x: [-2.8, 2.8, -2.2, 2.2, 0],
               y: [1.5, -1.8, 1.2, -2, 0],
             }
-          : isWashing
+          : shakeChassis && isWashing
           ? {
               x: [-1.2, 1.2, -1, 1, 0],
               y: [0.6, -0.6, 0],
@@ -135,7 +145,7 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
           : { x: 0, y: 0 }
       }
       transition={
-        isProcessing
+        shakeChassis
           ? { duration: isFastCentrifuge ? 0.12 : 0.32, repeat: Infinity }
           : { duration: 0.2 }
       }
@@ -211,16 +221,16 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
                   {isProcessing ? progress.statusText : idleReadout}
                 </span>
                 <span className="shrink-0">
-                  {isProcessing ? `${progress.percent}%` : media ? 'READY' : 'WAIT'}
+                  {isProcessing ? `${progress.percent}%` : loaded ? 'READY' : 'WAIT'}
                 </span>
               </div>
 
               {/* Rotary Program Dial */}
               <button
                 type="button"
-                disabled={isProcessing}
+                disabled={isProcessing || Boolean(pdfLoad)}
                 onClick={onCycleClick}
-                title="Click to rotate program: Wash / Spin / Both / Clarify"
+                title={pdfLoad ? 'PDF uses Spin' : 'Click to rotate program: Wash / Spin / Both / Clarify'}
                 className="w-10 h-10 rounded-full relative cursor-pointer disabled:cursor-not-allowed shrink-0"
                 style={{
                   backgroundColor: 'var(--ui-card)',
@@ -242,17 +252,17 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
               {/* Built-in Physical START Button on the Washing Machine */}
               <motion.button
                 type="button"
-                disabled={!media || isProcessing}
+                disabled={startDisabled}
                 onClick={onStartCycle}
-                whileTap={!media || isProcessing ? undefined : { scale: 0.94 }}
+                whileTap={startDisabled ? undefined : { scale: 0.94 }}
                 className="neo-btn px-3 py-2 font-extrabold text-xs uppercase tracking-wide flex items-center gap-1.5 shrink-0"
                 style={{
-                  backgroundColor: !media
+                  backgroundColor: !loaded
                     ? 'var(--ui-subtle)'
                     : isProcessing
                     ? '#111111'
                     : 'var(--active-accent)',
-                  color: !media
+                  color: !loaded
                     ? 'var(--ui-muted)'
                     : isProcessing
                     ? 'var(--active-accent)'
@@ -262,7 +272,7 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
                 {isProcessing ? (
                   <>
                     <Loader2 size={14} className="animate-spin" />
-                    <span>WASHING</span>
+                    <span>{pdfLoad ? 'SPINNING' : 'WASHING'}</span>
                   </>
                 ) : (
                   <>
@@ -271,12 +281,14 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
                   </>
                 )}
               </motion.button>
+              {pdfLoad && isProcessing && <button type="button" onClick={onCancelPdf} className="neo-btn px-2 py-2 text-[10px] font-bold text-adaptive">CANCEL</button>}
             </div>
           </div>
 
           {/* Circular Glass Drum Housing */}
           <div className="flex justify-center items-center py-1">
             <div
+              data-testid="machine-drum"
               onDragOver={(e) => {
                 e.preventDefault();
                 if (!isProcessing) setIsDragOver(true);
@@ -312,7 +324,7 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
               />
 
               {/* Clear button when media loaded & idle */}
-              {media && !isProcessing && (
+              {loaded && !isProcessing && (
                 <button
                   type="button"
                   onClick={onClearMedia}
@@ -353,7 +365,10 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
                 )}
 
                 {/* Empty Dropzone Prompt */}
-                {!media && (
+                {pdfLoad && <div className="neo-card bg-white text-black px-5 py-7 z-10 font-bold flex flex-col items-center gap-2 -rotate-6">
+                  <FileText size={36} /><span>PDF</span>
+                </div>}
+                {!loaded && (
                   <div className="flex flex-col items-center justify-center text-center px-5 z-10">
                     <div
                       className="w-12 h-12 rounded-full flex items-center justify-center mb-2.5"
@@ -643,7 +658,7 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
                 color: 'var(--ui-text)',
               }}
             >
-              RMBG-1.4 AI // MAX 8s VIDEO
+              {pdfLoad ? 'PDF // TARGET SIZE' : 'RMBG-1.4 AI // MAX 8s VIDEO'}
             </span>
             <div className="flex gap-1">
               {[0, 1, 2, 3].map((v) => (
