@@ -1,33 +1,53 @@
+<div align="center">
+
+<img src="public/favicon.svg" alt="KILOWASH logo" width="84" height="84" />
+
 # KILOWASH // SYS-24H
 
-**100% Client-Side AI Background Remover & Target-Size Image / Video / GIF / PDF Compressor — inside an interactive 2.5D Neo-Brutalist × Swiss Style Laundromat.**
+**100% Client-Side AI Background Remover, 4× Clarify Upscaler & Exact-Target Media / PDF Compressor — inside an interactive 2.5D Neo-Brutalist × Swiss Style Laundromat.**
 
-Drop an image, animated GIF, or short video clip into the front-load washer drum, dial in your target file size in megabytes, hit **START** on the machine, watch your media scrub and spin through a multi-stage cleaning cycle, and pick up the finished cutout hanging on the clothesline.
+[![Live Demo](https://img.shields.io/badge/LIVE_DEMO-kilowash--lee.vercel.app-00E5FF?style=for-the-badge&logo=vercel&logoColor=111111&labelColor=111111)](https://kilowash-lee.vercel.app/)
+[![100% Client-Side](https://img.shields.io/badge/PRIVACY-0_SERVER_UPLOADS-22C55E?style=for-the-badge&labelColor=111111)](#-privacy--processing-bounds)
+[![React 18 + TS](https://img.shields.io/badge/REACT_18-TYPESCRIPT-FFE600?style=for-the-badge&logo=react&logoColor=111111&labelColor=111111)](#-tech-stack)
+[![License: MIT](https://img.shields.io/badge/LICENSE-MIT-FF5416?style=for-the-badge&labelColor=111111)](LICENSE)
 
-Load one static PDF to use **Spin**. Set the target in MB or exact bytes and collect the result at the **Pickup Counter**, where you can preview pages, zoom in, check the Care Tag, and download the PDF.
+[**Launch KILOWASH Live ↗**](https://kilowash-lee.vercel.app/) · [**Features**](#-core-cycles--studios) · [**How It Works**](#-architecture) · [**Run Locally**](#-getting-started) · [**Changelog**](CHANGELOG.md)
+
+<br />
+
+<img src="docs/media/kilowash-tutorial.gif" alt="KILOWASH 3-step workflow: Load files or samples, pick a cycle and target size, and collect results at the Drying Line or Pickup Counter" width="100%" />
+
+</div>
 
 ---
 
-## Key Features
+## Why KILOWASH?
 
-- **Diegetic 2.5D Laundromat Room (Zero Generic Forms)**
-  - **Scene 1 — Washer Room:** Features an animated day/night window, neon `KILOWASH // OPEN 24H` signage, an interactive **Dirty Laundry Basket** (with built-in **MEME IMG**, **BLUR**, **MEME VID**, and **PDF** demo generators), a wall-mounted **Detergent Pod Dispenser** with live mode hints in **00 // LAUNDRY FLOW**, a **Digital Target-MB Weight Scale**, an **Output Drain Valve**, and the centerpiece **Model KW-01 Washer** with a physical **START** button, rotary program knob, and `IMG · GIF · VID · PDF` format indicators.
-  - **First-Run Care Guide & Room Tour:** A non-blocking **`? GUIDE`** button in the header opens the Swiss Care Guide modal (3-step workflow, all 5 cycles including **PDF Spin**, and one-click sample triggers) alongside an opt-in **4-Step Room Spotlight Tour**; one-time first-visit cues (`NEW: PDF` and `First time? Start 30s Tour →`) persist in `localStorage` and never reappear after dismissal or first use.
-  - **Scene 2 — Drying Line:** Once the cycle completes, the room transitions to the clothesline where your transparent cutout (or compressed media) sways from two clothespins beside a **Care Tag Receipt**, complete with backdrop cloth testing (`Transparent`, `#00FF00` Green Screen, `Dark Slate`, `White Linen`), Before/After peek, and one-click download. A **Spot Bleach & Fabric Patch** tool shelf lets you erase leftover background or restore cloth from the original (8–64px brush, 10-step undo/redo) — edits are re-encoded into the receipt, so the download always matches what you see.
-- **Day Shift & Night Shift (`rishichawda/fluffy-robin-48`)**
-  - Switch seamlessly between **Day Shift** (warm concrete tiles, drifting clouds, diagonal sunbeams) and **Night Shift** (midnight slate walls, twinkling stars, string bulbs, and neon glow reflections).
-- **General-Object AI Background Removal (`briaai/RMBG-1.4`)**
-  - Runs **`briaai/RMBG-1.4`** directly in the browser via `@huggingface/transformers`—accurately isolating vehicles, illustrations, products, characters, and memes without cutting holes in high-contrast subjects.
-  - Executes inside a **dedicated Web Worker** (`src/workers/mediaWorker.ts`, WebGPU `fp16` when an adapter exists, WASM `q8` otherwise), so the washer drum, 3D voxel operator and audio loops stay at **60 FPS** even during long video cycles.
-  - Includes a **Pre-Treat Focus Crop Box** (drag/resize or quick `FULL FRAME` / `CENTER 75%` / `TIGHT SUBJECT 50%` presets), **Video Trim & FPS (`10 / 12 / 15 FPS`, up to 8s)**, **Temporal Alpha Smoothing** to reduce video edge flicker, and an offline Sobel edge-barrier fallback.
-- **Exact Target-MB Compression Solver**
-  - **Images (`WebP Transparent`, `PNG Transparent`, `JPG Solid White`):** Uses binary search over lossy quality and adaptive resolution scaling (or `gifenc` RGBA quantization for PNG) to land cleanly below your Target MB.
-  - **Videos & Memes (`GIF Transparent`, `WebM Transparent`, `Video Green Screen #00FF00`):** Encodes transparent GIFs with `gifenc` (iterative color palette & scale tuning) and WebM/Green-Screen videos via `MediaRecorder` bitrate budgeting.
-  - **PDF Spin:** Compresses supported PDFs locally where a safe size reduction is possible. The Pickup Counter reports `TARGET MET`, `TARGET NOT MET`, or `ALREADY UNDER TARGET` and offers the best valid result or the original. Encrypted PDFs, digitally signed PDFs, and fillable forms are excluded.
-- **Procedural Laundry SFX (Web Audio API)**
-  - Synthesizes mechanical dial ticks, door latch clunks, water filling, rhythmic wash sloshing, rising centrifuge turbine spins, and a completion chime—with an `SFX ON / SFX OFF` mute toggle in the top header and zero external audio files.
-- **3D Voxel Creator Spotlight (`Three.js` + `GLTFLoader`)**
-  - Compact animated 3D voxel operator in the top-right header (`public/models/lee-voxel.glb`) that reacts to the active laundry stage—shaking a detergent bottle while idle, scrubbing clothes in a mini suds tub during wash, cheering during high-speed spin, and waving a clean towel on the drying line—with a Neo-Brutalist creator popover card on click.
+Most online converters force you to upload personal files to unknown servers, cap free tiers at tiny sizes, or hide downloads behind cluttered pop-ups. **KILOWASH** runs every AI model, image/GIF/video encoder, and PDF compression worker **strictly inside your browser tab** — wrapped in a tactile, zero-form 2.5D laundromat with Day & Night shifts, procedural Web Audio SFX, and a non-blocking first-run Care Guide.
+
+---
+
+## Core Cycles & Studios
+
+### 5 In-Browser Processing Cycles
+
+| Cycle | Accent | What It Does | Supported Inputs & Output |
+| :--- | :---: | :--- | :--- |
+| **WASH • BG AI** | `Cyan #00E5FF` | General-object AI background removal via **`briaai/RMBG-1.4`** in a dedicated Web Worker (`WebGPU fp16` with automatic `WASM q8` & offline Sobel fallback). | Single image, up to 12 Bulk images, GIF, or ≤ 8 s video (`10 / 12 / 15 FPS`) → Transparent WebP / PNG / GIF / WebM / `#00FF00` Green Screen |
+| **SPIN • TARGET MB** | `Orange #FF5416` | Exact target-size solver using a 98% internal budget, 7-step binary quality search, and off-thread PNG/GIF quantization to land cleanly under your MB cap. | Images (`WebP`, `PNG`, `JPG`) & short Video/GIF clips |
+| **BOTH • FULL CYCLE** | `Yellow #FFE600` | Runs AI background removal first, then compresses the transparent cutout cleanly under your chosen Target MB limit. | Images, animated GIFs & short videos |
+| **CLARIFY • HD 4×** | `Green #22C55E` | Rescues blurry photos locally via **Steam DSP** sharpening or **AI 4×** enhancement — optionally stackable with **`+BG AI`** and **`+Target MB`**. | Static images (single or Bulk Basket) |
+| **PDF SPIN • NEW** | `Orange #FF5416` | Compresses supported static PDFs in a dedicated `pdf-lib` worker to a **Target MB** or **exact byte cap**, reporting `TARGET MET`, `ALREADY UNDER TARGET`, or `TARGET NOT MET`. | Static PDFs (encrypted, digitally signed, and fillable forms are safely excluded) |
+
+### Room Fixtures & Post-Processing Studios
+
+- **Scene 1 — Washer Room:** Interactive **Laundry Basket** (with built-in **MEME IMG**, **BLUR**, **MEME VID**, and **PDF** one-click demo generators + `Ctrl/Cmd+V` clipboard paste), **Bulk Basket** sequential queue for up to **12 static images** → single **`kilowash-batch-12.zip`** download, **Wall Detergent Dispenser** with live contextual hints in `00 // LAUNDRY FLOW`, **Digital Target-MB / Exact-Bytes Scale**, **Pre-Treat Focus Crop & Video Trim**, and the **Model KW-01 Washer**.
+- **Scene 2 — Drying Line (Media Output):** Transparent cutouts sway from two clothespins beside a **Care Tag Receipt** with backdrop testing (`Transparent`, `#00FF00`, `Dark Slate`, `White Linen`), Before/After comparison, **COPY PNG** clipboard export, and:
+  - **Spot Bleach (`-`) & Fabric Patch (`+`) Touch-Up:** 8–64 px brush with 10-step `ImageBitmap` undo/redo and locked canvas sway — every stroke re-encodes back into the Care Tag receipt so downloads match what you see.
+  - **Hanger Studio (`EXPORT FX`):** Add sticker outlines (`sm / md / lg`), drop shadows, and solid/custom backdrop colors baked directly into exported images.
+- **Scene 2 — Pickup Counter (PDF Output):** Displays exact original/final/target byte counts, percentage saved, passive **PDF.js page preview & zoom** (local renderer assets), Care Tag status, and one-click download while keeping the previous valid result intact if a retry fails or is cancelled.
+- **First-Run Care Guide & 4-Step Room Tour:** Click **`? GUIDE`** anytime for a quick-reference workflow modal and an opt-in 4-step fixture spotlight tour; first-visit cues persist in `localStorage` and never nag again after dismissal or first use.
+- **24H Atmosphere:** Seamless **Day Shift / Night Shift** toggle (`rishichawda/fluffy-robin-48`), zero-asset **Web Audio API** procedural laundry SFX (`SFX ON / OFF`), and an animated **3D Voxel Operator** (`Three.js` + `GLTFLoader`) in the top-right header.
 
 ---
 
@@ -35,69 +55,84 @@ Load one static PDF to use **Spin**. Set the target in MB or exact bytes and col
 
 ```mermaid
 flowchart LR
-    A["01 // Laundry Basket & Drum\nLoad File / Sample Meme + Focus Crop & Trim"] --> B["02 // Wall Dispenser & Scale\nWash / Spin / Both + Target MB + Format"]
-    B --> C["03 // KW-01 Cleaning Service\nFill -> RMBG-1.4 AI Scrub -> Rinse -> Spin"]
-    C --> D["04 // Drying Line Scene\nClothesline Preview + Care Tag + Download"]
-    A --> P["PDF Spin\nTarget MB or exact bytes"]
-    P --> Q["Pickup Counter\nPage Preview + Care Tag + Download"]
+    A["01 // Laundry Basket & KW-01 Drum\nDrop File / Paste / 1-Click Samples\nFocus Crop & Video Trim"] --> B["02 // Wall Dispenser & Scale\nWash / Spin / Both / Clarify + Target MB"]
+    B --> C["03 // Dedicated Media Worker\nRMBG-1.4 (WebGPU / WASM) + Target Solver"]
+    C --> D["04 // Drying Line Studio\nTouch-Up · Hanger FX · Bulk ZIP · Copy PNG"]
+    A --> P["PDF Spin Worker\nTarget MB or Exact Bytes (98% Budget)"]
+    P --> Q["Pickup Counter\nPDF.js Page Zoom · Care Tag · Download"]
 ```
 
 ### Tech Stack
 
 | Layer | Technology |
 | :--- | :--- |
-| **Framework** | React 18 + TypeScript + Vite |
-| **Styling & Motion** | Tailwind CSS + Framer Motion + Custom CSS Variables (Palet A: Swiss Coin-Op 24H) |
-| **Icons** | Lucide React |
-| **In-Browser AI** | `@huggingface/transformers` (`briaai/RMBG-1.4`, WebGPU `fp16` / WASM `q8` ONNX) inside a dedicated Web Worker |
-| **GIF & Palette Engine** | `gifenc` (in the worker) + `OffscreenCanvas` + `MediaRecorder` + WebCodecs `ImageDecoder` |
-| **PDF** | `pdf-lib` in a dedicated worker and PDF.js for canvas previews |
+| **App & Build** | React 18, TypeScript 5.6, Vite 5 |
+| **UI & Motion** | Tailwind CSS, Framer Motion, Lucide React, Custom Swiss Neo-Brutalist CSS Tokens |
+| **3D & Audio** | Three.js (`GLTFLoader` voxel operator) & procedural Web Audio API synthesizer |
+| **In-Browser AI** | `@huggingface/transformers` (`briaai/RMBG-1.4`, WebGPU `fp16` / WASM `q8` ONNX + Sobel fallback) in `src/workers/mediaWorker.ts` |
+| **Media Encoding** | `gifenc` (off-thread worker quantization), `OffscreenCanvas`, `MediaRecorder`, `ImageBitmap` transferables |
+| **PDF Pipeline** | `pdf-lib` in `src/workers/pdfWorker.ts` + local `pdfjs-dist` canvas previews |
+| **Verification** | Playwright end-to-end built-bundle smoke suite & PDF worker probes |
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js 24 and npm (used for local builds and verification)
 
-### Installation & Local Development
+- **Node.js 24+** and `npm`
+
+### Local Development
 
 ```bash
+# Clone the repository
+git clone https://github.com/LyKhan77/Kilowash.git
+cd Kilowash
+
 # Install dependencies
-npm install
+npm ci
 
-# Start Vite development server (port 5156)
-npm run dev
-
-# Or explicitly pass port 5156
-npx vite --port 5156
+# Start dev server on port 5156
+npm run dev -- --port 5156
 ```
 
-### Production Build
+### Production Build & Preview
 
 ```bash
 npm run build
-npm run preview
+npm run preview -- --host 127.0.0.1 --port 5156 --strictPort
 ```
 
-### Smoke Test
+### Automated Verification
 
 ```bash
-npx playwright install chromium   # once, if the browser is missing
+# Install Chromium browser once if missing
+npx playwright install chromium
+
+# Run full built-bundle smoke tests (serves dist/ on port 5157)
 npm run smoke
+
+# Run PDF worker probes across Chromium & Edge (serves Vite on port 5166)
+npx playwright test --config tests/pdf-probe.config.ts
 ```
-
-Builds the project, serves `dist/` on port 5157, then drives two cycles in Chromium:
-
-- **Online:** sample image → PNG 0.05 MB. Asserts the worker chunk boots, RMBG-1.4 segments the frame, the PNG Target-MB solver lands under budget.
-- **Offline:** same image with the model hosts blocked. Asserts the Sobel `OFFLINE FALLBACK` segmentation still completes the cycle with real transparency.
-
-The first run downloads the RMBG-1.4 weights into the test browser profile (~40 s warm, roughly 100 s on the WASM fallback).
 
 ---
 
-## Privacy & Processing Notes
+## Privacy & Processing Bounds
 
-- **Zero Server Uploads:** All images, GIFs, and videos stay strictly inside your browser tab.
-- **First-Run AI Model Cache:** On the first **Wash** cycle, `briaai/RMBG-1.4` is downloaded from Hugging Face and cached in browser storage for instant reuse on subsequent runs — `~88 MB` (`fp16`, WebGPU) when an adapter is available, otherwise `~44 MB` (`q8`, WASM).
-- **Video Window:** Video/animated GIF processing caps clip duration at **8 seconds** (`10`, `12`, or `15 FPS`) to keep client-side browser memory responsive.
+- **Zero Server Uploads:** Every image, GIF, video, and PDF stays strictly inside your browser tab. No backend API or file upload endpoint exists.
+- **First-Run AI Cache:** On your first **Wash** cycle, `briaai/RMBG-1.4` downloads from Hugging Face and caches locally in browser storage (`~88 MB` on WebGPU `fp16`, `~44 MB` on WASM `q8`). If offline, KILOWASH falls back to Sobel edge-barrier segmentation.
+- **Media Limits:** Video and animated GIF processing caps clip duration at **8 seconds** (`640 px` working dimension, `10 / 12 / 15 FPS`), and **Bulk Basket** processes up to **12 static images** sequentially per ZIP.
+- **PDF Limits:** **PDF Spin** accepts one static PDF at a time (`0.05–50 MB` or exact byte target). Encrypted, digitally signed, and fillable-form PDFs are rejected rather than stripped.
+
+---
+
+## Promo Video & Media Assets
+
+The `promo/` workspace contains a reproducible Remotion project that generates the **16:9 Master**, **9:16 Social Cutdown**, **README Tutorial GIF** (`docs/media/kilowash-tutorial.gif`), and **GitHub Social Preview** (`docs/media/kilowash-social-preview.png`) from the same verified design tokens.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
