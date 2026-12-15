@@ -65,12 +65,12 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
       />
 
       {/* Sample Garment Tags sticking out of the top of the basket */}
-      <div className="flex items-end gap-1 px-1.5 -mb-1 relative z-10">
+      <div className="flex items-end gap-0.5 px-0.5 -mb-1 relative z-10">
         <button
           type="button"
           disabled={isProcessing || isGeneratingSample}
           onClick={onLoadSampleImage}
-          className="neo-btn px-1.5 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 -rotate-2 whitespace-nowrap"
+          className="neo-btn px-1 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 -rotate-2 whitespace-nowrap"
           style={{
             backgroundColor: '#FFE600',
             color: '#111111',
@@ -85,7 +85,7 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
           type="button"
           disabled={isProcessing || isGeneratingSample}
           onClick={onLoadSampleBlurryImage}
-          className="neo-btn px-1.5 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 rotate-1 whitespace-nowrap"
+          className="neo-btn px-1 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 rotate-1 whitespace-nowrap"
           style={{
             backgroundColor: '#22C55E',
             color: '#111111',
@@ -100,7 +100,7 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
           type="button"
           disabled={isProcessing || isGeneratingSample}
           onClick={onLoadSampleVideo}
-          className="neo-btn px-1.5 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 rotate-2 whitespace-nowrap"
+          className="neo-btn px-1 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 rotate-2 whitespace-nowrap"
           style={{
             backgroundColor: '#00E5FF',
             color: '#111111',
@@ -115,7 +115,7 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
           type="button"
           disabled={isProcessing || isGeneratingSample}
           onClick={onLoadSamplePdf}
-          className="neo-btn px-1.5 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 -rotate-1 whitespace-nowrap"
+          className="neo-btn px-1 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 -rotate-1 whitespace-nowrap"
           style={{
             backgroundColor: '#FF5416',
             color: '#111111',

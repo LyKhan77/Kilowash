@@ -1,13 +1,13 @@
 async function renderSpecimenJpeg(pageNum: 1 | 2): Promise<Uint8Array> {
-  const width = 1200;
-  const height = 900;
+  const width = 1600;
+  const height = 1200;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas context unavailable for sample PDF.');
 
-  // Gradient backdrop
+  // Rich multi-stop gradient backdrop (compresses cleanly on PDF Spin without noise bloat)
   const grad = ctx.createLinearGradient(0, 0, width, height);
   if (pageNum === 1) {
     grad.addColorStop(0, '#00E5FF');
@@ -21,29 +21,28 @@ async function renderSpecimenJpeg(pageNum: 1 | 2): Promise<Uint8Array> {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Deterministic textured grain band so JPEG bytes (~250-350 KB) compress cleanly under 0.2 MB
-  const imgData = ctx.getImageData(0, 0, width, height);
-  const data = imgData.data;
-  let seed = pageNum === 1 ? 1337 : 7331;
-  for (let i = 0; i < data.length; i += 4) {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    const delta = ((seed >>> 24) & 63) - 32;
-    data[i] = Math.max(0, Math.min(255, data[i] + delta));
-    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + delta));
-    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + delta));
+  // Diagonal Swiss stripes
+  ctx.fillStyle = pageNum === 1 ? 'rgba(17, 17, 17, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+  for (let i = -height; i < width; i += 80) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 36, 0);
+    ctx.lineTo(i + 36 + height * 0.4, height);
+    ctx.lineTo(i + height * 0.4, height);
+    ctx.closePath();
+    ctx.fill();
   }
-  ctx.putImageData(imgData, 0, 0);
 
   // Swiss grid overlay
   ctx.strokeStyle = pageNum === 1 ? 'rgba(17, 17, 17, 0.22)' : 'rgba(255, 255, 255, 0.18)';
-  ctx.lineWidth = 3;
-  for (let x = 100; x < width; x += 100) {
+  ctx.lineWidth = 4;
+  for (let x = 120; x < width; x += 120) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height);
     ctx.stroke();
   }
-  for (let y = 100; y < height; y += 100) {
+  for (let y = 120; y < height; y += 120) {
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
@@ -53,29 +52,29 @@ async function renderSpecimenJpeg(pageNum: 1 | 2): Promise<Uint8Array> {
   // Bold neo-brutalist card + laundromat drum motif
   ctx.fillStyle = '#FFFDF8';
   ctx.strokeStyle = '#111111';
-  ctx.lineWidth = 10;
-  ctx.fillRect(140, 140, 920, 620);
-  ctx.strokeRect(140, 140, 920, 620);
+  ctx.lineWidth = 12;
+  ctx.fillRect(180, 180, 1240, 840);
+  ctx.strokeRect(180, 180, 1240, 840);
 
   ctx.fillStyle = pageNum === 1 ? '#00E5FF' : '#FF5416';
   ctx.beginPath();
-  ctx.arc(410, 450, 170, 0, Math.PI * 2);
+  ctx.arc(520, 600, 220, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = '#111111';
-  ctx.font = 'bold 54px sans-serif';
-  ctx.fillText(pageNum === 1 ? 'CARE POSTER' : 'SPIN CHECK', 620, 390);
-  ctx.font = 'bold 34px monospace';
-  ctx.fillText(pageNum === 1 ? 'PAGE 01 // STATIC PDF' : 'PAGE 02 // TARGET MB', 620, 455);
-  ctx.font = '28px monospace';
-  ctx.fillText('KILOWASH // SYS-24H', 620, 520);
+  ctx.font = 'bold 72px sans-serif';
+  ctx.fillText(pageNum === 1 ? 'CARE POSTER' : 'SPIN CHECK', 800, 520);
+  ctx.font = 'bold 44px monospace';
+  ctx.fillText(pageNum === 1 ? 'PAGE 01 // STATIC PDF' : 'PAGE 02 // TARGET MB', 800, 605);
+  ctx.font = '36px monospace';
+  ctx.fillText('KILOWASH // SYS-24H', 800, 690);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('Failed to encode sample PDF image.'))),
       'image/jpeg',
-      0.94
+      0.99
     );
   });
   return new Uint8Array(await blob.arrayBuffer());
