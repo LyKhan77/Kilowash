@@ -2,13 +2,18 @@ import {
   EncryptedPDFError, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef,
 } from 'pdf-lib';
 import { PDF_SOURCE_LIMIT, type PdfSpinPhase } from '../types/pdf';
+import { openBoundedPdf, PDF_OBJECT_LIMIT, PdfStructureError } from './pdfStructure';
 
 const PAGE_LIMIT = 100;
 const PIXELS_PER_IMAGE = 16_000_000;
 const PIXELS_PER_PASS = 48_000_000;
 const CONTENT_LIMIT = 2 * 1024 * 1024;
-const OBJECT_LIMIT = 40_000;
 const MIN_DPI = 200;
+const unsupportedActions = new Set([
+  '/GoToR', '/GoToE', '/Launch', '/Thread', '/Sound', '/Movie', '/Hide', '/SubmitForm', '/ResetForm',
+  '/ImportData', '/JavaScript', '/SetOCGState', '/Rendition', '/Trans', '/GoTo3DView', '/RichMediaExecute',
+]);
+const unsupportedAnnotations = new Set(['/FileAttachment', '/Sound', '/RichMedia', '/Movie', '/Screen', '/3D']);
 const passes = [
   { quality: 0.94, scale: 1 },
   { quality: 0.90, scale: 0.92 },
@@ -36,8 +41,9 @@ async function loadPdf(bytes: Uint8Array): Promise<PDFDocument> {
     throw new Error('THIS FILE COULD NOT BE READ AS A PDF.');
   }
   try {
-    return await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
+    return await openBoundedPdf(bytes);
   } catch (error) {
+    if (error instanceof PdfStructureError) throw error;
     if (error instanceof EncryptedPDFError || (error instanceof Error && error.message.startsWith('Input document to `PDFDocument.load` is encrypted.'))) {
       throw new Error('ENCRYPTED PDFS ARE NOT SUPPORTED. LOAD AN UNLOCKED COPY.');
     }
@@ -53,7 +59,7 @@ function visitDictionaries(doc: PDFDocument, visit: (dict: PDFDict) => void): vo
     const value = object instanceof PDFRawStream ? object.dict : object;
     if (!(value instanceof PDFDict || value instanceof PDFArray) || seen.has(value)) continue;
     seen.add(value);
-    if (seen.size > OBJECT_LIMIT) throw new Error('PDF EXCEEDS THE DOCUMENT COMPLEXITY LIMIT.');
+    if (seen.size > PDF_OBJECT_LIMIT) throw new PdfStructureError();
     if (value instanceof PDFDict) {
       visit(value);
       pending.push(...value.values());
@@ -72,10 +78,17 @@ function checkInput(doc: PDFDocument): void {
     if (dictName(dict, 'Type') === '/Sig' || dict.has(name('ByteRange'))) {
       throw new Error('DIGITALLY SIGNED PDFS ARE NOT SUPPORTED. LOAD AN UNSIGNED COPY.');
     }
-    const action = dictName(dict, 'S');
-    const subtype = dictName(dict, 'Subtype');
-    interactive ||= action === '/JavaScript' || action === '/Launch' || subtype === '/RichMedia'
-      || subtype === '/Movie' || subtype === '/Screen' || dict.has(name('EmbeddedFiles'));
+    const action = dictName(dict, 'S') ?? '';
+    const subtype = dictName(dict, 'Subtype') ?? '';
+    const type = dictName(dict, 'Type');
+    const isAction = type === '/Action' || action === '/URI' || action === '/GoTo' || action === '/Named';
+    const openAction = type === '/Catalog' ? dict.lookup(name('OpenAction')) : undefined;
+    const namedNavigation = action === '/Named'
+      && ['/NextPage', '/PrevPage', '/FirstPage', '/LastPage'].includes(dictName(dict, 'N') ?? '');
+    interactive ||= unsupportedActions.has(action) || unsupportedAnnotations.has(subtype)
+      || dict.has(name('EmbeddedFiles')) || dict.has(name('AA'))
+      || (openAction instanceof PDFDict && dictName(openAction, 'S') !== '/GoTo')
+      || (isAction && (dict.has(name('Next')) || (!namedNavigation && action !== '/URI' && action !== '/GoTo')));
   });
   const forms = doc.catalog.lookup(name('AcroForm'));
   if (forms instanceof PDFDict) {

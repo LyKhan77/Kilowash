@@ -26,5 +26,5 @@ export function paintPdfPage(page: PDFPageProxy, canvas: HTMLCanvasElement, scal
   const viewport = page.getViewport({ scale: boundedScale });
   canvas.width = Math.max(1, Math.ceil(viewport.width));
   canvas.height = Math.max(1, Math.ceil(viewport.height));
-  return page.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE });
+  return page.render({ canvas, viewport, annotationMode: AnnotationMode.ENABLE });
 }

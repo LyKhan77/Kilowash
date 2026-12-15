@@ -73,6 +73,50 @@ export async function inspectFixture(name: string) {
   }
 }
 
+export async function inspectSpecialPdf(kind: 'attachment' | 'form-action' | 'signed' | 'large-structure') {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage();
+  if (kind === 'large-structure') {
+    doc.context.register(doc.context.flateStream(' '.repeat(2 * 1024 * 1024 + 1), { Type: 'ObjStm', N: 0, First: 0 }));
+  } else if (kind === 'signed') {
+    const signature = doc.context.register(doc.context.obj({ Type: 'Sig', ByteRange: [0, 0, 0, 0] }));
+    doc.catalog.set(PDFName.of('Perms'), doc.context.obj({ DocMDP: signature }));
+  } else {
+    const annotation = doc.context.obj(kind === 'attachment'
+      ? { Type: 'Annot', Subtype: 'FileAttachment', Rect: [0, 0, 10, 10] }
+      : { Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], A: { S: 'SubmitForm' } });
+    page.node.set(PDFName.of('Annots'), doc.context.obj([doc.context.register(annotation)]));
+  }
+  const bytes = await doc.save({ useObjectStreams: false });
+  try {
+    return (await inspectPdf(new File([Uint8Array.from(bytes)], 'fixture.pdf'), new AbortController().signal)).pageCount;
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+export async function paintStaticAnnotation() {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([200, 200]);
+  const box = [0, 0, 60, 40];
+  const appearance = doc.context.register(doc.context.flateStream('1 0 0 rg 0 0 60 40 re f', {
+    Type: 'XObject', Subtype: 'Form', BBox: box,
+  }));
+  const stamp = doc.context.register(doc.context.obj({
+    Type: 'Annot', Subtype: 'Stamp', Rect: [40, 40, 100, 80], AP: { N: appearance },
+  }));
+  page.node.set(PDFName.of('Annots'), doc.context.obj([stamp]));
+  const bytes = await doc.save();
+  const task = loadPdfPreview(bytes);
+  try {
+    const canvas = document.querySelector('canvas')!;
+    await paintPdfPage(await (await task.promise).getPage(1), canvas, 1).promise;
+    return [...canvas.getContext('2d')!.getImageData(60, 140, 1, 1).data];
+  } finally {
+    await task.destroy();
+  }
+}
+
 export async function cancelAndRetry() {
   const signal = new AbortController();
   const file = await fixture('scan.pdf');

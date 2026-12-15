@@ -71,3 +71,36 @@ test('PDF worker classifies rejected intake and survives cancellation', async ({
   expect(result.encrypted).toContain('ENCRYPTED');
   expect(result.cancel).toEqual({ cancelled: true, retry: 1 });
 });
+
+test('PDF worker rejects unsupported attachment and form actions and signed PDFs', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const path = '/tests/fixtures/pdf/probe.ts';
+    const { inspectSpecialPdf } = await import(path);
+    return {
+      attachment: await inspectSpecialPdf('attachment'),
+      formAction: await inspectSpecialPdf('form-action'),
+      signed: await inspectSpecialPdf('signed'),
+    };
+  });
+  expect(result.attachment).toContain('UNSUPPORTED INTERACTIVE');
+  expect(result.formAction).toContain('UNSUPPORTED INTERACTIVE');
+  expect(result.signed).toContain('DIGITALLY SIGNED');
+});
+
+test('passive canvas paints a static PDF stamp', async ({ page }) => {
+  const paintedPixel = await page.evaluate(async () => {
+    const path = '/tests/fixtures/pdf/probe.ts';
+    const { paintStaticAnnotation } = await import(path);
+    return paintStaticAnnotation();
+  });
+  expect(paintedPixel).toEqual([255, 0, 0, 255]);
+});
+
+test('PDF worker enforces the structural stream budget', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const path = '/tests/fixtures/pdf/probe.ts';
+    const { inspectSpecialPdf } = await import(path);
+    return inspectSpecialPdf('large-structure');
+  });
+  expect(result).toContain('DOCUMENT COMPLEXITY LIMIT');
+});

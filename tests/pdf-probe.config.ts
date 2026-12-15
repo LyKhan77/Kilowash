@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   testDir: '.',
@@ -9,7 +10,8 @@ export default defineConfig({
   use: { baseURL: 'http://127.0.0.1:5166' },
   projects: [{ name: 'chromium' }, { name: 'edge', use: { channel: 'msedge' } }],
   webServer: {
-    command: 'node ../node_modules/vite/bin/vite.js .. --host 127.0.0.1 --port 5166 --strictPort',
+    command: 'node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5166 --strictPort',
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
     url: 'http://127.0.0.1:5166',
     stdout: 'pipe',
     reuseExistingServer: false,
