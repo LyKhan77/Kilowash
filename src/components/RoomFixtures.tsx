@@ -25,6 +25,7 @@ interface LaundryBasketFixtureProps {
   onLoadSampleImage: () => void;
   onLoadSampleVideo: () => void;
   onLoadSampleBlurryImage: () => void;
+  onLoadSamplePdf: () => void;
 }
 
 /**
@@ -44,11 +45,12 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
   onLoadSampleImage,
   onLoadSampleVideo,
   onLoadSampleBlurryImage,
+  onLoadSamplePdf,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="w-full max-w-[235px] flex flex-col">
+    <div className="w-full max-w-[250px] flex flex-col">
       <input
         ref={inputRef}
         type="file"
@@ -107,6 +109,21 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
         >
           <Film size={10} />
           {isGeneratingSample ? 'WAIT...' : 'MEME VID'}
+        </button>
+
+        <button
+          type="button"
+          disabled={isProcessing || isGeneratingSample}
+          onClick={onLoadSamplePdf}
+          className="neo-btn px-1.5 py-1.5 font-mono text-[9px] font-bold uppercase flex items-center gap-1 -rotate-1 whitespace-nowrap"
+          style={{
+            backgroundColor: '#FF5416',
+            color: '#111111',
+          }}
+          title="Load sample multi-page PDF to test PDF Spin"
+        >
+          <FileText size={10} />
+          PDF
         </button>
       </div>
 
@@ -236,7 +253,7 @@ export const LaundryBasketFixture: React.FC<LaundryBasketFixtureProps> = ({
           </div>
         ) : (
           <p className="font-mono text-[10px] mt-2 leading-snug text-adaptive opacity-90">
-            Click basket (1 or up to 12 images) or pull a Meme tag.
+            Load 1–12 images, GIF/video, or a static PDF — or pull a sample tag.
           </p>
         )}
       </div>
@@ -257,6 +274,7 @@ interface WallDispenserRackFixtureProps {
   onChangeImageFormat: (fmt: ImageOutputFormat) => void;
   videoFormat: VideoOutputFormat;
   onChangeVideoFormat: (fmt: VideoOutputFormat) => void;
+  onHoverCycle?: (cycle: LaundryCycle | null) => void;
   isProcessing: boolean;
 }
 
@@ -279,6 +297,7 @@ export const WallDispenserRackFixture: React.FC<WallDispenserRackFixtureProps> =
   onChangeImageFormat,
   videoFormat,
   onChangeVideoFormat,
+  onHoverCycle,
   isProcessing,
 }) => {
   if (pdfTarget) return <PdfTargetField {...pdfTarget} presets={TARGET_PRESETS} disabled={isProcessing} />;
@@ -352,6 +371,10 @@ export const WallDispenserRackFixture: React.FC<WallDispenserRackFixtureProps> =
                   playMechanicalClick(740);
                   onChangeCycle(pod.id);
                 }}
+                onMouseEnter={() => onHoverCycle?.(pod.id)}
+                onMouseLeave={() => onHoverCycle?.(null)}
+                onFocus={() => onHoverCycle?.(pod.id)}
+                onBlur={() => onHoverCycle?.(null)}
                 title={
                   pod.disabled
                     ? 'Clarify enhancement currently supports images only'

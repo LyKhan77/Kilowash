@@ -397,7 +397,17 @@ export const LaundryMachine: React.FC<LaundryMachineProps> = ({
                         color: '#FFFDF8',
                       }}
                     >
-                      OR PICK FROM LAUNDRY BASKET
+                      IMG · GIF · VID · PDF
+                    </span>
+                    <span
+                      className="font-mono text-[9px] font-bold mt-1 px-1.5 py-0.5"
+                      style={{
+                        backgroundColor: 'var(--ui-card)',
+                        border: '1.5px solid var(--ink)',
+                        color: 'var(--ui-text)',
+                      }}
+                    >
+                      OR PICK FROM BASKET
                     </span>
                   </div>
                 )}

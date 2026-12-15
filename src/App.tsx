@@ -3,11 +3,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   FolderOpen,
+  HelpCircle,
   ShieldCheck,
   Volume2,
   VolumeX,
   WashingMachine,
   Wind,
+  X,
 } from 'lucide-react';
 import { ThemeToggle } from './components/ThemeToggle';
 import { CreatorSpotlight, type VoxelOperatorState } from './components/CreatorSpotlight';
@@ -16,12 +18,16 @@ import { LaundryBasketFixture, WallDispenserRackFixture } from './components/Roo
 import { DryingLineScene } from './components/DryingLineScene';
 import { PdfPickupCounter } from './components/PdfPickupCounter';
 import type { PdfTargetUnit } from './components/PdfTargetField';
+import { CareGuideModal } from './components/CareGuideModal';
+import { RoomSpotlightTour } from './components/RoomSpotlightTour';
 import { processImageLaundry, processVideoLaundry } from './services/mediaPipeline';
 import {
   createSampleBlurryImageFile,
   createSampleMemeImageFile,
   createSampleMemeVideoFile,
 } from './utils/sampleMedia';
+import { createSamplePdfFile } from './utils/samplePdf';
+import { hasSeenOnboarding, markOnboardingSeen } from './utils/onboardingStorage';
 import {
   playCycleCompleteChime,
   playDoorLatch,
@@ -58,6 +64,42 @@ const CYCLE_ACCENT_MAP: Record<LaundryCycle, string> = {
   spin: '#FF5416',
   both: '#FFE600',
   clarify: '#22C55E',
+};
+
+const MODE_FLOW_HINTS: Record<
+  LaundryCycle | 'pdf',
+  { heading: string; description: string; accent: string }
+> = {
+  wash: {
+    heading: 'WASH // AI BG REMOVAL',
+    description:
+      'Remove backgrounds locally with RMBG-1.4 AI → transparent output at the Drying Line.',
+    accent: '#00E5FF',
+  },
+  spin: {
+    heading: 'SPIN // TARGET-MB COMPRESS',
+    description:
+      'Compress images, GIFs, or short videos under your target MB. Drop a PDF for PDF Spin.',
+    accent: '#FF5416',
+  },
+  both: {
+    heading: 'BOTH // BG AI + TARGET MB',
+    description:
+      'Remove background first, then compress under your target MB in one cycle.',
+    accent: '#FFE600',
+  },
+  clarify: {
+    heading: 'CLARIFY // STEAM DSP OR AI 4X',
+    description:
+      'Sharpen and upscale blurry images (Steam DSP or AI 4×), with optional +BG AI or +MB.',
+    accent: '#22C55E',
+  },
+  pdf: {
+    heading: 'PDF SPIN // EXACT SIZE CAP',
+    description:
+      'Set an MB or exact byte cap, press START, then preview and download at the Pickup Counter.',
+    accent: '#FF5416',
+  },
 };
 
 async function detectAnimatedGifDuration(file: File): Promise<number | null> {
@@ -227,6 +269,13 @@ export default function App() {
   const [pdfTargetUnit, setPdfTargetUnit] = useState<PdfTargetUnit>('MB');
   const [pdfTargetDraft, setPdfTargetDraft] = useState<string | null>(null);
   const [isInspecting, setIsInspecting] = useState(false);
+  const [onboardingSeen, setOnboardingSeen] = useState<boolean>(() => hasSeenOnboarding());
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [hoveredCycle, setHoveredCycle] = useState<LaundryCycle | null>(null);
+
+  const guideTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const restoreGuideFocusRef = useRef(false);
 
   const media = queue[activeQueueIndex] ?? null;
   const receipt = receipts[activeReceiptIndex] ?? null;
@@ -241,6 +290,47 @@ export default function App() {
   const isProcessing =
     progress.phase !== 'idle' && progress.phase !== 'done' && progress.phase !== 'error';
   const busy = isProcessing || isInspecting;
+  const activeHintKey: LaundryCycle | 'pdf' = pdfLoad ? 'pdf' : hoveredCycle ?? cycle;
+  const activeHint = MODE_FLOW_HINTS[activeHintKey];
+
+  const completeFirstVisit = () => {
+    if (!onboardingSeen) {
+      markOnboardingSeen();
+      setOnboardingSeen(true);
+    }
+  };
+
+  const handleOpenGuide = () => {
+    playMechanicalClick(700);
+    completeFirstVisit();
+    restoreGuideFocusRef.current = true;
+    setTourOpen(false);
+    setGuideOpen(true);
+  };
+
+  const handleCloseGuide = () => {
+    setGuideOpen(false);
+    if (restoreGuideFocusRef.current) {
+      window.requestAnimationFrame(() => {
+        guideTriggerRef.current?.focus();
+      });
+    }
+  };
+
+  const handleStartTour = () => {
+    playMechanicalClick(720);
+    completeFirstVisit();
+    restoreGuideFocusRef.current = false;
+    setGuideOpen(false);
+    setActiveScene('washer');
+    setTourOpen(true);
+  };
+
+  useEffect(() => {
+    if (busy || activeScene !== 'washer') {
+      setTourOpen(false);
+    }
+  }, [busy, activeScene]);
 
   const operatorState: VoxelOperatorState = isProcessing
     ? progress.phase === 'spinning' || progress.phase === 'encoding'
@@ -489,6 +579,19 @@ export default function App() {
     }
   };
 
+  const handleLoadSamplePdf = async () => {
+    try {
+      setIsGeneratingSample(true);
+      setErrorMsg(null);
+      const samplePdf = await createSamplePdfFile();
+      await handleLoadFile(samplePdf);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to generate sample PDF.');
+    } finally {
+      setIsGeneratingSample(false);
+    }
+  };
+
   const handleClearMedia = () => {
     if (isProcessing) return;
     intakeRef.current?.abort();
@@ -569,10 +672,14 @@ export default function App() {
   const handleStartCycle = async () => {
     if (busy || intakeRef.current || pdfJobRef.current) return;
     if (pdfLoad) {
-      if (pdfTargetValid) await handleStartPdf(pdfLoad, pdfCapBytes);
+      if (pdfTargetValid) {
+        completeFirstVisit();
+        await handleStartPdf(pdfLoad, pdfCapBytes);
+      }
       return;
     }
     if (queue.length === 0) return;
+    completeFirstVisit();
     playDoorLatch();
     setErrorMsg(null);
     setReceipts((prev) => {
@@ -688,15 +795,17 @@ export default function App() {
               <div className="font-mono text-[10px] sm:text-[11px] mt-1 flex items-center gap-1.5 opacity-80 text-adaptive whitespace-nowrap">
                 <ShieldCheck size={12} className="shrink-0" />
                 <span className={pdfLoad ? 'min-w-0 whitespace-normal' : undefined}>
-                  100% CLIENT-SIDE {pdfLoad ? 'PDF SPIN' : 'RMBG-1.4 AI'} • ZERO UPLOAD
+                  {pdfLoad
+                    ? '100% CLIENT-SIDE PDF SPIN • ZERO UPLOAD'
+                    : '100% CLIENT-SIDE AI BG REMOVAL • MEDIA & PDF SPIN • ZERO UPLOAD'}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Room Scene Switcher + Swiss Divider + SFX Icon + Day/Night Toggle + Creator Spotlight */}
+          {/* Room Scene Switcher + Swiss Divider + Guide + SFX Icon + Day/Night Toggle + Creator Spotlight */}
           <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 shrink-0">
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div data-tour-step="output" className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 disabled={busy}
@@ -741,6 +850,33 @@ export default function App() {
             />
 
             <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                ref={guideTriggerRef}
+                type="button"
+                onClick={handleOpenGuide}
+                aria-label="Open Care Guide"
+                title="Open Care Guide & Feature Workflows"
+                className="neo-btn h-[38px] px-2.5 font-mono text-[11px] font-bold uppercase flex items-center gap-1.5 whitespace-nowrap shrink-0 relative"
+                style={{
+                  backgroundColor: !onboardingSeen ? '#FFE600' : 'var(--ui-subtle)',
+                  color: !onboardingSeen ? '#111111' : 'var(--ui-text)',
+                }}
+              >
+                <HelpCircle size={14} />
+                <span>GUIDE</span>
+                {!onboardingSeen && (
+                  <span
+                    className="px-1 py-0.5 font-mono text-[8px] font-extrabold leading-none text-on-accent"
+                    style={{
+                      backgroundColor: '#FF5416',
+                      border: '1.5px solid #111111',
+                    }}
+                  >
+                    NEW: PDF
+                  </span>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={handleToggleSfx}
@@ -850,7 +986,7 @@ export default function App() {
                   />
 
                   {/* FULL-ROOM 3-COLUMN INTERIOR */}
-                  <div className="relative z-20 grid grid-cols-1 lg:grid-cols-[240px_1fr_275px] gap-6 items-end pb-4 lg:pb-0">
+                  <div className="relative z-20 grid grid-cols-1 lg:grid-cols-[250px_1fr_275px] gap-6 items-end pb-4 lg:pb-0">
                     {/* LEFT ROOM WALL & FLOOR: WINDOW + NEON SIGN + LAUNDRY BASKET */}
                     <div className="flex flex-row lg:flex-col flex-wrap justify-between gap-4 self-stretch pt-2 pb-2">
                       <div className="flex flex-col gap-3">
@@ -988,7 +1124,7 @@ export default function App() {
                       </div>
 
                       {/* Diegetic Dirty Laundry Basket */}
-                      <div className="self-end lg:self-start lg:-mb-3">
+                      <div data-tour-step="basket" className="self-end lg:self-start lg:-mb-3">
                         <LaundryBasketFixture
                           media={media}
                           pdfLoad={pdfLoad}
@@ -1002,12 +1138,13 @@ export default function App() {
                           onLoadSampleImage={handleLoadSampleImage}
                           onLoadSampleVideo={handleLoadSampleVideo}
                           onLoadSampleBlurryImage={handleLoadSampleBlurryImage}
+                          onLoadSamplePdf={handleLoadSamplePdf}
                         />
                       </div>
                     </div>
 
                     {/* CENTERPIECE: 2.5D LAUNDRY MACHINE WITH BUILT-IN START BUTTON */}
-                    <div className="pb-0 lg:-mb-5 z-30">
+                    <div data-tour-step="machine" className="pb-0 lg:-mb-5 z-30">
                       <LaundryMachine
                         shift={shift}
                         media={media}
@@ -1032,7 +1169,7 @@ export default function App() {
                     </div>
 
                     {/* RIGHT ROOM WALL: SWISS POSTER + DIEGETIC WALL DISPENSER & SCALE */}
-                    <div className="flex flex-col gap-3 pb-4 self-start pt-2">
+                    <div data-tour-step="wall" className="flex flex-col gap-3 pb-4 self-start pt-2">
                       <div
                         className="p-2.5 neo-card"
                         style={{
@@ -1040,24 +1177,71 @@ export default function App() {
                           color: 'var(--ui-text)',
                         }}
                       >
-                        <h2
-                          className="font-extrabold text-[11px] uppercase pb-1 mb-1.5 text-adaptive"
+                        <div
+                          className="flex items-center justify-between pb-1 mb-2"
                           style={{ borderBottom: '2px solid var(--ink)' }}
                         >
-                          00 // LAUNDRY FLOW
-                        </h2>
-                        {pdfLoad ? <p className="font-mono text-[10px] leading-snug text-adaptive opacity-90">
-                          Set the target size, press START, and collect the PDF at the Pickup Counter.
-                        </p> : <p className="font-mono text-[10px] leading-snug text-adaptive opacity-90">
-                          1. Load file → 2. Set pod &amp; MB → 3. Press{' '}
-                          <strong
-                            className="px-1 text-on-accent"
-                            style={{ backgroundColor: 'var(--active-accent)' }}
+                          <h2 className="font-extrabold text-[11px] uppercase text-adaptive">
+                            00 // LAUNDRY FLOW
+                          </h2>
+                          <span className="font-mono text-[9px] font-bold uppercase text-adaptive opacity-70">
+                            {pdfLoad ? 'PDF MODE' : 'LIVE HINT'}
+                          </span>
+                        </div>
+
+                        <div
+                          className="px-2 py-1.5 mb-2"
+                          style={{
+                            backgroundColor: 'var(--ui-subtle)',
+                            borderLeft: `4px solid ${activeHint.accent}`,
+                          }}
+                        >
+                          <div className="font-mono text-[9.5px] font-extrabold uppercase text-adaptive">
+                            {activeHint.heading}
+                          </div>
+                          <p className="font-mono text-[10px] leading-snug text-adaptive opacity-90 mt-0.5">
+                            {activeHint.description}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleOpenGuide}
+                          className="neo-btn w-full px-2 py-1 font-mono text-[10px] font-bold uppercase flex items-center justify-between"
+                          style={{
+                            backgroundColor: 'var(--ui-subtle)',
+                            color: 'var(--ui-text)',
+                          }}
+                        >
+                          <span>CARE GUIDE</span>
+                          <span>→</span>
+                        </button>
+
+                        {!onboardingSeen && (
+                          <div
+                            className="mt-2 pt-1.5 flex items-center justify-between gap-1.5"
+                            style={{ borderTop: '2px dashed var(--ink)' }}
                           >
-                            START
-                          </strong>{' '}
-                          on machine → 4. Output hangs to dry!
-                        </p>}
+                            <button
+                              type="button"
+                              onClick={handleStartTour}
+                              className="font-mono text-[10px] font-bold underline underline-offset-2 text-left text-adaptive hover:opacity-80"
+                            >
+                              First time? Start 30s Tour →
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Dismiss first-visit tour hint"
+                              onClick={() => {
+                                playMechanicalClick(600);
+                                completeFirstVisit();
+                              }}
+                              className="p-0.5 text-adaptive opacity-70 hover:opacity-100"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       <WallDispenserRackFixture
@@ -1085,6 +1269,7 @@ export default function App() {
                         onChangeImageFormat={setImageFormat}
                         videoFormat={videoFormat}
                         onChangeVideoFormat={setVideoFormat}
+                        onHoverCycle={setHoveredCycle}
                         isProcessing={busy}
                       />
                     </div>
@@ -1130,6 +1315,25 @@ export default function App() {
           </AnimatePresence>
         </div>
       </div>
+
+      <CareGuideModal
+        open={guideOpen}
+        isBusy={busy}
+        isGeneratingSample={isGeneratingSample}
+        onClose={handleCloseGuide}
+        onStartTour={handleStartTour}
+        onTrySampleImage={handleLoadSampleImage}
+        onTrySampleBlurry={handleLoadSampleBlurryImage}
+        onTrySamplePdf={handleLoadSamplePdf}
+      />
+
+      <RoomSpotlightTour
+        open={tourOpen}
+        onClose={() => {
+          completeFirstVisit();
+          setTourOpen(false);
+        }}
+      />
     </div>
   );
 }
