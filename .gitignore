@@ -9,3 +9,9 @@ todo.md
 .env*
 *.local
 .DS_Store
+promo/node_modules/
+promo/out/
+promo/qa/
+promo/public/promo_*.wav
+promo/public/promo_*.mp3
+promo/public/sfx/*.wav
