@@ -533,44 +533,59 @@ async function extractGifFrames(
 
   const buffer = await file.arrayBuffer();
   const decoder = new DecoderCtor({ data: buffer, type: 'image/gif' });
-  await decoder.tracks.ready;
+  try {
+    await decoder.tracks.ready;
 
-  const rawCount = decoder.tracks.selectedTrack?.frameCount ?? 1;
-  if (rawCount <= 1) {
-    decoder.close();
-    return null;
-  }
+    const rawCount = decoder.tracks.selectedTrack?.frameCount ?? 1;
+    if (rawCount <= 1) {
+      return null;
+    }
 
-  const maxFrames = Math.min(rawCount, trim.fps * 8);
-  const step = Math.max(1, rawCount / maxFrames);
-  const frames: HTMLCanvasElement[] = [];
-
-  for (let i = 0; i < maxFrames; i++) {
-    const frameIndex = Math.min(rawCount - 1, Math.floor(i * step));
-    const decoded = await decoder.decode({ frameIndex });
-    const imgFrame = decoded.image;
-    const frameCanvas = cropSourceToCanvas(
-      imgFrame as unknown as CanvasImageSource,
-      imgFrame.displayWidth || imgFrame.codedWidth,
-      imgFrame.displayHeight || imgFrame.codedHeight,
-      crop,
-      MAX_WORKING_VIDEO_DIM
+    const estTotalSec = Math.max(0.5, rawCount / 12);
+    const safeStart = Math.max(0, Math.min(trim.start, Math.max(0, estTotalSec - 0.2)));
+    const rawEnd = trim.end > safeStart ? trim.end : Math.min(estTotalSec, safeStart + 8);
+    const safeEnd = Math.min(estTotalSec, safeStart + Math.min(8, rawEnd - safeStart));
+    const startIdx = Math.min(rawCount - 1, Math.floor((safeStart / estTotalSec) * rawCount));
+    const endIdx = Math.max(
+      startIdx + 1,
+      Math.min(rawCount, Math.ceil((safeEnd / estTotalSec) * rawCount))
     );
-    imgFrame.close();
-    frames.push(frameCanvas);
+    const spanCount = endIdx - startIdx;
+    const maxFrames = Math.max(
+      2,
+      Math.min(spanCount, Math.round((safeEnd - safeStart) * trim.fps), trim.fps * 8)
+    );
+    const step = spanCount / maxFrames;
+    const frames: HTMLCanvasElement[] = [];
 
-    onProgress({
-      phase: 'extracting',
-      percent: Math.round(((i + 1) / maxFrames) * 18),
-      statusText: `EXTRACTING GIF FRAME ${i + 1}/${maxFrames}...`,
-      currentFrame: i + 1,
-      totalFrames: maxFrames,
-    });
-    await yieldToMain();
+    for (let i = 0; i < maxFrames; i++) {
+      const frameIndex = Math.min(endIdx - 1, startIdx + Math.floor(i * step));
+      const decoded = await decoder.decode({ frameIndex });
+      const imgFrame = decoded.image;
+      const frameCanvas = cropSourceToCanvas(
+        imgFrame as unknown as CanvasImageSource,
+        imgFrame.displayWidth || imgFrame.codedWidth,
+        imgFrame.displayHeight || imgFrame.codedHeight,
+        crop,
+        MAX_WORKING_VIDEO_DIM
+      );
+      imgFrame.close();
+      frames.push(frameCanvas);
+
+      onProgress({
+        phase: 'extracting',
+        percent: Math.round(((i + 1) / maxFrames) * 18),
+        statusText: `EXTRACTING GIF FRAME ${i + 1}/${maxFrames}...`,
+        currentFrame: i + 1,
+        totalFrames: maxFrames,
+      });
+      await yieldToMain();
+    }
+
+    return { frames, durationSec: Math.max(0.5, frames.length / trim.fps) };
+  } finally {
+    decoder.close();
   }
-
-  decoder.close();
-  return { frames, durationSec: Math.max(0.5, frames.length / trim.fps) };
 }
 
 /**
@@ -586,6 +601,7 @@ async function extractVideoFrames(
   if (file.type === 'image/gif') {
     const gifData = await extractGifFrames(file, crop, trim, onProgress);
     if (gifData) return gifData;
+    throw new Error('Animated GIF processing requires browser WebCodecs ImageDecoder support.');
   }
 
   const video = document.createElement('video');
@@ -599,9 +615,13 @@ async function extractVideoFrames(
     video.onerror = () => reject(new Error('Failed to load video metadata.'));
   });
 
-  const safeStart = Math.max(0, Math.min(trim.start, Math.max(0, video.duration - 0.2)));
-  const rawEnd = trim.end > safeStart ? trim.end : Math.min(video.duration, safeStart + 8);
-  const safeEnd = Math.min(video.duration, safeStart + Math.min(8, rawEnd - safeStart));
+  const rawDuration =
+    Number.isFinite(video.duration) && video.duration > 0
+      ? video.duration
+      : Math.max(trim.end, 2.5);
+  const safeStart = Math.max(0, Math.min(trim.start, Math.max(0, rawDuration - 0.2)));
+  const rawEnd = trim.end > safeStart ? trim.end : Math.min(rawDuration, safeStart + 8);
+  const safeEnd = Math.min(rawDuration, safeStart + Math.min(8, rawEnd - safeStart));
   const durationSec = Math.max(0.4, safeEnd - safeStart);
 
   const totalFrames = Math.max(2, Math.min(120, Math.round(durationSec * trim.fps)));
@@ -609,15 +629,22 @@ async function extractVideoFrames(
   const frames: HTMLCanvasElement[] = [];
 
   for (let i = 0; i < totalFrames; i++) {
-    const t = Math.min(video.duration - 0.01, safeStart + i * stepSec);
-    await new Promise<void>((resolve) => {
-      const handleSeeked = () => {
-        video.removeEventListener('seeked', handleSeeked);
-        resolve();
-      };
-      video.addEventListener('seeked', handleSeeked);
-      video.currentTime = t;
-    });
+    const t = Math.min(rawDuration - 0.01, safeStart + i * stepSec);
+    if (Math.abs(video.currentTime - t) >= 0.001 || video.readyState < 2) {
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          window.clearTimeout(timer);
+          video.removeEventListener('seeked', finish);
+          resolve();
+        };
+        const timer = window.setTimeout(finish, 2000);
+        video.addEventListener('seeked', finish);
+        video.currentTime = t;
+      });
+    }
 
     const frameCanvas = cropSourceToCanvas(
       video,
@@ -703,14 +730,18 @@ async function encodeFramesToWebm(
   const frameDelayMs = Math.round(1000 / fps);
   recorder.start(100);
 
-  for (let i = 0; i < scaledFrames.length; i++) {
-    drawFrame(scaledFrames[i]);
-    await new Promise((r) => setTimeout(r, frameDelayMs));
-  }
+  try {
+    for (let i = 0; i < scaledFrames.length; i++) {
+      drawFrame(scaledFrames[i]);
+      await new Promise((r) => setTimeout(r, frameDelayMs));
+    }
 
-  recorder.stop();
-  const blob = await stopped;
-  return { blob, width, height };
+    recorder.stop();
+    const blob = await stopped;
+    return { blob, width, height };
+  } finally {
+    stream.getTracks().forEach((track) => track.stop());
+  }
 }
 
 /**

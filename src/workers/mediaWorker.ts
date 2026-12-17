@@ -51,7 +51,7 @@ let modelLoadPromise: Promise<LoadedModel> | null = null;
 let loadedClarifySession: LoadedClarifySession | null = null;
 let clarifyLoadPromise: Promise<LoadedClarifySession> | null = null;
 let webgpuRejected = false;
-let offlineOnly = false;
+let videoOfflineFallback = false;
 
 function post(message: WorkerResponse, transfer?: Transferable[]): void {
   workerScope.postMessage(message, transfer);
@@ -135,7 +135,7 @@ async function loadBackend(
  * A failed WebGPU session is remembered so later frames go straight to WASM.
  */
 async function ensureModelLoaded(jobId: number): Promise<LoadedModel> {
-  if (offlineOnly) {
+  if (videoOfflineFallback) {
     throw new Error('Offline fallback segmentation active.');
   }
   if (loadedModel) return loadedModel;
@@ -433,6 +433,7 @@ function compositeWithAlphaMask(
 
 async function runSegmentation(job: SegmentJob): Promise<void> {
   const { id, bitmap, prevMask } = job;
+  if (prevMask === null) videoOfflineFallback = false;
   const width = bitmap.width;
   const height = bitmap.height;
 
@@ -452,7 +453,7 @@ async function runSegmentation(job: SegmentJob): Promise<void> {
     alphaMask = await predictAlphaMask(loaded.model, loaded.processor, canvas, width, height);
   } catch (err) {
     console.warn('[KILOWASH AI] Falling back to offline segmentation:', err);
-    offlineOnly = true;
+    videoOfflineFallback = true;
     usedFallback = true;
     backend = 'offline';
     alphaMask = fallbackBorderSegmentation(ctx.getImageData(0, 0, width, height));
@@ -970,9 +971,6 @@ async function loadClarifySession(
 }
 
 async function ensureClarifySessionLoaded(jobId: number): Promise<LoadedClarifySession> {
-  if (offlineOnly) {
-    throw new Error('Offline mode active.');
-  }
   if (loadedClarifySession) return loadedClarifySession;
   if (clarifyLoadPromise) return clarifyLoadPromise;
 
@@ -1177,7 +1175,7 @@ async function runClarifyJob(job: ClarifyJob): Promise<void> {
     const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 
     const shouldTryAi =
-      mode === 'ai' || (mode === 'auto' && isOnline && !offlineOnly && longest <= autoAiCap);
+      mode === 'ai' || (mode === 'auto' && isOnline && longest <= autoAiCap);
 
     if (shouldTryAi) {
       try {
