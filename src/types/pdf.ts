@@ -12,6 +12,7 @@ export interface PdfSpinResult {
   originalBytes: number;
   finalBytes: number;
   output: Blob;
+  reason?: string;
 }
 
 export interface PdfReceipt extends PdfSpinResult {
