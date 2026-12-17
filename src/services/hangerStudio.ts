@@ -68,14 +68,20 @@ function buildWhiteSilhouette(img: HTMLImageElement): HTMLCanvasElement {
  * receipt's active Target-MB & format rules.
  */
 export async function renderHangerStudioImage(params: {
-  baseUrl: string;
+  baseBlob: Blob;
   options: HangerStudioOptions;
   format: ImageOutputFormat;
   enforceTargetMB: boolean;
   targetMB: number;
 }): Promise<{ blob: Blob; width: number; height: number }> {
-  const { baseUrl, options, format, enforceTargetMB, targetMB } = params;
-  const img = await loadImg(baseUrl);
+  const { baseBlob, options, format, enforceTargetMB, targetMB } = params;
+  const tempUrl = URL.createObjectURL(baseBlob);
+  let img: HTMLImageElement;
+  try {
+    img = await loadImg(tempUrl);
+  } finally {
+    URL.revokeObjectURL(tempUrl);
+  }
   const srcW = img.naturalWidth;
   const srcH = img.naturalHeight;
   const refDim = Math.max(srcW, srcH);

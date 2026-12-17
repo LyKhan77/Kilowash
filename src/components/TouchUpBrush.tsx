@@ -21,6 +21,7 @@ export interface TouchUpBrushApi {
   canUndo: boolean;
   canRedo: boolean;
   canPatch: boolean;
+  patchBlockedByFx: boolean;
   editable: boolean;
   onPointerDown: React.PointerEventHandler<HTMLCanvasElement>;
   onPointerMove: React.PointerEventHandler<HTMLCanvasElement>;
@@ -35,6 +36,8 @@ export interface TouchUpBrushApi {
 
 interface TouchUpOptions {
   editable: boolean;
+  sessionKey?: number | string;
+  patchBlockedByFx?: boolean;
   outputUrl: string;
   outputWidth: number;
   outputHeight: number;
@@ -63,6 +66,8 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 export function useTouchUpBrush(options: TouchUpOptions): TouchUpBrushApi {
   const {
     editable,
+    sessionKey,
+    patchBlockedByFx = false,
     outputUrl,
     outputWidth,
     outputHeight,
@@ -195,6 +200,21 @@ export function useTouchUpBrush(options: TouchUpOptions): TouchUpBrushApi {
   useEffect(() => {
     if (!editable && armed) setArmed(false);
   }, [editable, armed]);
+
+  const prevSessionRef = useRef(sessionKey);
+  useEffect(() => {
+    if (prevSessionRef.current === sessionKey) return;
+    prevSessionRef.current = sessionKey;
+    commitSeqRef.current += 1;
+    drawingRef.current = false;
+    lastPointRef.current = null;
+    releaseSnapshots();
+    originalRef.current = null;
+    setReady(false);
+    setCanUndo(false);
+    setCanRedo(false);
+    setArmed(false);
+  }, [sessionKey]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -374,6 +394,7 @@ export function useTouchUpBrush(options: TouchUpOptions): TouchUpBrushApi {
     canUndo,
     canRedo,
     canPatch: Boolean(originalUrl),
+    patchBlockedByFx,
     editable,
     onPointerDown,
     onPointerMove,
@@ -441,6 +462,7 @@ export const TouchUpShelf: React.FC<{ api: TouchUpBrushApi }> = ({ api }) => {
       <button
         type="button"
         disabled={disabled}
+        title={disabled && api.patchBlockedByFx ? 'Reset Export FX before patching from original' : undefined}
         onClick={() => api.arm(id)}
         className="neo-btn px-2 py-1.5 font-mono text-[10px] font-bold uppercase flex items-center gap-1 whitespace-nowrap"
         style={{
