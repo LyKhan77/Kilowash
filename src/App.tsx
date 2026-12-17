@@ -488,12 +488,19 @@ export default function App() {
     });
   };
 
-  const handleOutputEdited = (blob: Blob, width: number, height: number) => {
+  const handleOutputEdited = (
+    blob: Blob,
+    width: number,
+    height: number,
+    receiptIndex?: number
+  ) => {
     const nextUrl = URL.createObjectURL(blob);
     const nextSizeMB = blob.size / (1024 * 1024);
+    const targetIndex = receiptIndex ?? activeReceiptIndex;
     setReceipts((prev) =>
       prev.map((item, idx) => {
-        if (idx !== activeReceiptIndex) return item;
+        if (idx !== targetIndex) return item;
+        if (item.outputUrl !== nextUrl) URL.revokeObjectURL(item.outputUrl);
         const savedPercent =
           item.originalSizeMB > 0
             ? Math.round(((item.originalSizeMB - nextSizeMB) / item.originalSizeMB) * 100)
@@ -728,7 +735,7 @@ export default function App() {
           objectUrl: item.objectUrl,
           cycle,
           clarify,
-          crop,
+          crop: DEFAULT_CROP,
           targetMB,
           outputFormat: imageFormat,
           onProgress: (p) => {
@@ -1158,8 +1165,8 @@ export default function App() {
                         targetMB={targetMB}
                         imageFormat={imageFormat}
                         videoFormat={videoFormat}
-                        crop={crop}
-                        onChangeCrop={setCrop}
+                        crop={queue.length > 1 ? DEFAULT_CROP : crop}
+                        onChangeCrop={queue.length > 1 ? () => {} : setCrop}
                         trim={trim}
                         onChangeTrim={setTrim}
                         progress={progress}
@@ -1306,7 +1313,7 @@ export default function App() {
                   activeReceiptIndex={activeReceiptIndex}
                   onSelectReceipt={setActiveReceiptIndex}
                   originalMedia={queue[activeReceiptIndex] ?? media}
-                  crop={crop}
+                  crop={receipts.length > 1 ? DEFAULT_CROP : crop}
                   onOutputEdited={handleOutputEdited}
                   onBackToWasher={() => setActiveScene('washer')}
                 />

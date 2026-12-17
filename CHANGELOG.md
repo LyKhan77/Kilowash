@@ -19,6 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Point-of-Use Mode & Format Hints (`src/App.tsx`, `src/components/LaundryMachine.tsx`, `src/components/RoomFixtures.tsx`):** Added `IMG · GIF · VID · PDF` format badges to the empty drum, updated basket and header copy to surface PDF Spin before loading a file, and turned `00 // LAUNDRY FLOW` into a live contextual hint panel driven by the hovered or active Detergent Pod.
 - Standardized the agent guide around project context, commands, conventions, and workflow. New implementation plans are excluded from version control.
 
+### Fixed
+
+- **Bulk Basket Touch-Up Isolation & Object URL Cleanup (`src/components/TouchUpBrush.tsx`, `src/components/DryingLineScene.tsx`, `src/services/hangerStudio.ts`, `src/App.tsx`):** Disarms Touch-Up and cancels pending re-encodes when switching Bulk Basket receipts, targets edits by explicit receipt index, revokes superseded output object URLs, blocks `PATCH +` while padded Hanger Studio Export FX are active, and keeps batch items at default crop instead of cross-cropping across items.
+- **Video Seek & Animated GIF Trim Reliability (`src/services/mediaPipeline.ts`):** Applies `[trim.start, trim.end]` to `ImageDecoder` animated GIF extraction, surfaces a clear error when `ImageDecoder` is unavailable, guards non-finite WebM durations and `seeked` hangs with a per-frame timeout, and stops `captureStream` tracks after WebM recording.
+- **Exact Media Target-MB Check & Per-Clip Offline Fallback (`src/components/DryingLineScene.tsx`, `src/workers/mediaWorker.ts`):** Enforces exact byte comparison for Target-MB Care Tag status with a clear floor notice when a target cannot be met, and scopes offline segmentation fallback per clip so temporary network drops no longer disable RMBG-1.4 or Clarify AI 4× for the rest of the tab session.
+
 ## 2026-12-15 — PDF Spin deployment
 
 Production commit [`e98cce3`](https://github.com/LyKhan77/Kilowash/commit/e98cce3bf0d78839b0a63b29644637b112a222bb).

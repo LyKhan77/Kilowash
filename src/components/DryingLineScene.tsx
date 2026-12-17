@@ -38,7 +38,7 @@ interface DryingLineSceneProps {
   onSelectReceipt?: (index: number) => void;
   originalMedia: LoadedMedia | null;
   crop: CropBox;
-  onOutputEdited: (blob: Blob, width: number, height: number) => void;
+  onOutputEdited: (blob: Blob, width: number, height: number, receiptIndex?: number) => void;
   onBackToWasher: () => void;
 }
 
@@ -72,25 +72,36 @@ export const DryingLineScene: React.FC<DryingLineSceneProps> = ({
   const [copyState, setCopyState] = useState<'idle' | 'ok' | 'fail'>('idle');
 
   const baseBlobRef = useRef<Blob>(receipt.outputBlob);
-  const baseUrlRef = useRef<string>(receipt.outputUrl);
   const baseDimsRef = useRef<{ width: number; height: number }>({
     width: receipt.width,
     height: receipt.height,
   });
   const lastFxBlobRef = useRef<Blob | null>(null);
   const fxSeqRef = useRef(0);
+  const prevReceiptIndexRef = useRef(activeReceiptIndex);
 
   const hangerFxRef = useRef<HangerStudioOptions>(DEFAULT_HANGER_STUDIO);
 
   useEffect(() => {
+    if (prevReceiptIndexRef.current === activeReceiptIndex) return;
+    prevReceiptIndexRef.current = activeReceiptIndex;
+    fxSeqRef.current += 1;
+    setIsApplyingFx(false);
+    lastFxBlobRef.current = null;
+    baseBlobRef.current = receipt.outputBlob;
+    baseDimsRef.current = { width: receipt.width, height: receipt.height };
+    hangerFxRef.current = DEFAULT_HANGER_STUDIO;
+    setHangerFx(DEFAULT_HANGER_STUDIO);
+  }, [activeReceiptIndex, receipt.outputBlob, receipt.width, receipt.height]);
+
+  useEffect(() => {
     if (receipt.outputBlob !== lastFxBlobRef.current) {
       baseBlobRef.current = receipt.outputBlob;
-      baseUrlRef.current = receipt.outputUrl;
       baseDimsRef.current = { width: receipt.width, height: receipt.height };
       hangerFxRef.current = DEFAULT_HANGER_STUDIO;
       setHangerFx(DEFAULT_HANGER_STUDIO);
     }
-  }, [receipt.outputBlob, receipt.outputUrl, receipt.width, receipt.height]);
+  }, [receipt.outputBlob, receipt.width, receipt.height]);
 
   const applyHangerStudio = async (
     updater: HangerStudioOptions | ((prev: HangerStudioOptions) => HangerStudioOptions)
@@ -101,13 +112,15 @@ export const DryingLineScene: React.FC<DryingLineSceneProps> = ({
     if (receipt.mediaKind !== 'image') return;
 
     const seq = ++fxSeqRef.current;
+    const targetIdx = activeReceiptIndex;
     if (!hasActiveHangerFx(nextFx)) {
       lastFxBlobRef.current = baseBlobRef.current;
       setIsApplyingFx(false);
       onOutputEdited(
         baseBlobRef.current,
         baseDimsRef.current.width,
-        baseDimsRef.current.height
+        baseDimsRef.current.height,
+        targetIdx
       );
       return;
     }
@@ -115,7 +128,7 @@ export const DryingLineScene: React.FC<DryingLineSceneProps> = ({
     setIsApplyingFx(true);
     try {
       const rendered = await renderHangerStudioImage({
-        baseUrl: baseUrlRef.current,
+        baseBlob: baseBlobRef.current,
         options: nextFx,
         format: touchUpFormat,
         enforceTargetMB: receipt.enforcedTargetMB,
@@ -123,7 +136,7 @@ export const DryingLineScene: React.FC<DryingLineSceneProps> = ({
       });
       if (seq !== fxSeqRef.current) return;
       lastFxBlobRef.current = rendered.blob;
-      onOutputEdited(rendered.blob, rendered.width, rendered.height);
+      onOutputEdited(rendered.blob, rendered.width, rendered.height, targetIdx);
     } finally {
       if (seq === fxSeqRef.current) {
         setIsApplyingFx(false);
@@ -138,17 +151,20 @@ export const DryingLineScene: React.FC<DryingLineSceneProps> = ({
       ? 'jpeg'
       : 'webp';
 
+  const fxActive = hasActiveHangerFx(hangerFx);
   const brush = useTouchUpBrush({
     editable: receipt.mediaKind === 'image' && !showBefore,
+    sessionKey: activeReceiptIndex,
+    patchBlockedByFx: fxActive,
     outputUrl: receipt.outputUrl,
     outputWidth: receipt.width,
     outputHeight: receipt.height,
-    originalUrl: originalMedia?.kind === 'image' ? originalMedia.objectUrl : null,
+    originalUrl: originalMedia?.kind === 'image' && !fxActive ? originalMedia.objectUrl : null,
     crop,
     format: touchUpFormat,
     enforceTargetMB: receipt.enforcedTargetMB,
     targetMB: receipt.targetMB,
-    onCommit: onOutputEdited,
+    onCommit: (blob, width, height) => onOutputEdited(blob, width, height, activeReceiptIndex),
   });
 
   const handleDownload = () => {
@@ -247,8 +263,9 @@ export const DryingLineScene: React.FC<DryingLineSceneProps> = ({
       !renderAsVideo
   );
 
+  const targetCapBytes = Math.floor(receipt.targetMB * 1024 * 1024);
   const metTarget =
-    !receipt.enforcedTargetMB || receipt.finalSizeMB <= receipt.targetMB + 0.01;
+    !receipt.enforcedTargetMB || receipt.outputBlob.size <= targetCapBytes;
 
   return (
     <div className="relative flex flex-col justify-between min-h-[560px]">
@@ -929,6 +946,18 @@ export const DryingLineScene: React.FC<DryingLineSceneProps> = ({
                     </div>
                   )}
                 </dl>
+                {receipt.enforcedTargetMB && !metTarget && (
+                  <p
+                    role="status"
+                    className="mt-3 px-2.5 py-1.5 font-mono text-[10px] font-bold leading-snug text-adaptive"
+                    style={{
+                      backgroundColor: 'var(--ui-subtle)',
+                      borderLeft: '3px solid var(--spin-accent)',
+                    }}
+                  >
+                    TARGET NOT MET — REACHED MINIMUM SCALE/QUALITY FLOOR. RAISE TARGET MB OR TRIM DURATION.
+                  </p>
+                )}
               </div>
             </motion.div>
           </div>

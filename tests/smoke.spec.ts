@@ -379,8 +379,10 @@ test('hanger studio bakes sticker outline, drop shadow, and white backdrop into 
     )
     .toBeGreaterThan(900);
 
+  await expect(page.getByRole('button', { name: /PATCH \+/ })).toBeDisabled();
   await page.getByRole('button', { name: 'RESET FX' }).click();
   await expect(page.getByText('900×900px')).toBeVisible();
+  await expect(page.getByRole('button', { name: /PATCH \+/ })).toBeEnabled();
 });
 
 /**
@@ -423,8 +425,27 @@ test('bulk basket processes multiple images sequentially and downloads a valid z
   await expect(page.getByText('BATCH RACK (2):')).toBeVisible();
   await expect(page.getByText('BATCH TOTAL')).toBeVisible();
 
+  await page.getByRole('button', { name: /BLEACH -/ }).click();
+  await expect(page.getByText('TOUCH-UP ACTIVE // BRUSH THE HANGING OUTPUT')).toBeVisible();
+
   await page.getByRole('button', { name: /#2 shirt-b\.png/ }).click();
+  await expect(page.getByText('SPOT BLEACH & FABRIC PATCH')).toBeVisible();
   await expect(page.getByText('240×240px')).toBeVisible();
+  const secondCornerRgb = await page.evaluate(async () => {
+    const img = document.querySelector('img[alt="KILOWASH Drying Line Output"]') as HTMLImageElement | null;
+    if (!img) return null;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(4, 4, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  });
+  expect(secondCornerRgb).not.toBeNull();
+  expect(secondCornerRgb![0]).toBeGreaterThan(200);
+  expect(secondCornerRgb![2]).toBeLessThan(80);
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
