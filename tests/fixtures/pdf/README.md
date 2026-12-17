@@ -6,11 +6,11 @@ The fixtures contain synthetic content. They were authored independently of the 
 | --- | --- |
 | `scan.pdf` | Four 612 × 792 point pages, 6,612,948 input bytes, and a 2,000,000-byte cap. Review the text and fine-line grid on page 1 and the serial at the bottom at the same zoom before and after Spin. |
 | `digital.pdf` | A rewritten image, selectable proposal text, an existing searchable layer, one URL, two bookmarks, and a rotated second page with different dimensions. |
-| `shared-image.pdf` | An image used at inconsistent placement resolutions stays intact. |
+| `shared-image.pdf` | An image placed at two page sizes (250 PPI and 153 PPI) compresses safely within the 72 PPI readability floor while preserving page geometry. |
 | `small.pdf` | A small original that can pass through without image recompression. |
 | `fillable.pdf`, `encrypted.pdf` | Intake rejects fillable and encrypted documents. |
 
-The writer uses pdf-lib 1.17.1 (MIT) and the renderer uses PDF.js 6.5.438 (Apache-2.0). The first release uses eligible DeviceRGB JPEG streams with inspectable page placement. Unsupported streams remain intact. The quality floor is 200 effective PPI with a minimum browser JPEG quality of 0.82. The worker checks JPEG header dimensions before decoding and processes one image at a time, with a 48-million-pixel budget per pass. It checks object and xref streams against a 2 MiB individual and 8 MiB aggregate decoded budget before handing them to the writer's stream parsers.
+The writer uses pdf-lib 1.17.1 (MIT) and the renderer uses PDF.js 6.5.438 (Apache-2.0). The worker compresses eligible 8-bit `/DCTDecode`, `/FlateDecode`, and uncompressed raster streams (`/DeviceRGB`, `/DeviceGray`, and 1/3-channel `/ICCBased`), strips opaque `SMask` streams, downsamples transparent `SMask` streams when resized, and recursively traverses Form XObjects that declare `/Resources` while keeping unsupported or unsafe streams intact. It uses a 5-tier progressive ladder down to a 72 effective PPI readability floor (minimum JPEG quality 0.45), processing up to 36 million pixels per image and 300 million pixels per pass. It checks object and xref streams against a 2 MiB individual and 8 MiB aggregate decoded budget before handing them to the writer's stream parsers.
 
 ### Frozen input hashes
 
