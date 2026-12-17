@@ -26,7 +26,7 @@ async function runPdfJob(
     };
     const abort = () => fail(new DOMException('PDF JOB CANCELLED.', 'AbortError'));
     const deadline = window.setTimeout(() => fail(new Error('PDF PROCESSING TIMED OUT. TRY A SMALLER FILE.')),
-      operation.kind === 'inspect' ? 15_000 : 90_000);
+      operation.kind === 'inspect' ? 15_000 : 120_000);
     signal.addEventListener('abort', abort, { once: true });
     worker.onmessage = ({ data }: MessageEvent<PdfWorkerResponse>) => {
       if (data.kind === 'progress') onProgress?.(data.phase);

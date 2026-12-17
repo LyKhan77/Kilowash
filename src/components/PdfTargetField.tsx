@@ -46,6 +46,9 @@ export function PdfTargetField({ capBytes, valid, disabled, presets, unit, draft
           </button>
         ))}
       </div>
+      <p className="text-[10px] leading-snug mt-2 opacity-80">
+        Preserves text &amp; vectors. Images compress down to 72 DPI min.
+      </p>
     </section>
   );
 }

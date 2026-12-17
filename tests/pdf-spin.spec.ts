@@ -152,6 +152,7 @@ test('PDF shows the best valid result when the exact target is missed', async ({
   await startPdf(page);
   const counter = page.getByRole('region', { name: 'Pickup Counter' });
   await expect(counter.getByText('TARGET NOT MET', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(counter.getByText(/72 DPI/)).toBeVisible();
   await expect(counter.getByText('52,428 bytes', { exact: true })).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
   await counter.getByRole('link', { name: 'DOWNLOAD PDF' }).click();

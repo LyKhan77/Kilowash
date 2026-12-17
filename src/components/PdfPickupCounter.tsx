@@ -58,6 +58,9 @@ export function PdfPickupCounter({ receipt, onBackToWasher }: { receipt: PdfRece
           </dl>
           <p className="pdf-target-status" role="status">{statusCopy[receipt.status]}</p>
           {receipt.status === 'no-size-reduction' && <p>NO SIZE REDUCTION</p>}
+          {receipt.reason && (receipt.status === 'target-not-met' || receipt.status === 'no-size-reduction') && (
+            <p className="pdf-target-reason">{receipt.reason}</p>
+          )}
           <a className="neo-btn pdf-pickup-button pdf-download" href={downloadUrl || undefined} download={receipt.downloadName}>
             <Download size={16} /> {changed ? 'DOWNLOAD PDF' : 'DOWNLOAD ORIGINAL'}
           </a>

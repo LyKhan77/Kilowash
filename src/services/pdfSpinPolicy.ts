@@ -22,9 +22,11 @@ export async function selectPdfSpinResult(
   original: Blob,
   capBytes: number,
   validatedCandidates: AsyncIterable<Blob>,
+  getMissReason?: () => string | undefined,
 ): Promise<PdfSpinResult> {
-  const result = (status: PdfSpinStatus, output: Blob): PdfSpinResult => ({
+  const result = (status: PdfSpinStatus, output: Blob, reason?: string): PdfSpinResult => ({
     status, output, capBytes, originalBytes: original.size, finalBytes: output.size,
+    ...(reason ? { reason } : {}),
   });
   if (original.size <= capBytes) return result('already-under-target', original);
   let best = original;
@@ -32,5 +34,6 @@ export async function selectPdfSpinResult(
     if (candidate.size <= capBytes) return result('target-met', candidate);
     if (candidate.size < best.size) best = candidate;
   }
-  return result(best === original ? 'no-size-reduction' : 'target-not-met', best);
+  const reason = getMissReason?.();
+  return result(best === original ? 'no-size-reduction' : 'target-not-met', best, reason);
 }

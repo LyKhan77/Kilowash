@@ -37,7 +37,7 @@ Most online converters force you to upload personal files to unknown servers, ca
 | **SPIN • TARGET MB** | `Orange #FF5416` | Exact target-size solver using a 98% internal budget, 7-step binary quality search, and off-thread PNG/GIF quantization to land cleanly under your MB cap. | Images (`WebP`, `PNG`, `JPG`) & short Video/GIF clips |
 | **BOTH • FULL CYCLE** | `Yellow #FFE600` | Runs AI background removal first, then compresses the transparent cutout cleanly under your chosen Target MB limit. | Images, animated GIFs & short videos |
 | **CLARIFY • HD 4×** | `Green #22C55E` | Rescues blurry photos locally via **Steam DSP** sharpening or **AI 4×** enhancement — optionally stackable with **`+BG AI`** and **`+Target MB`**. | Static images (single or Bulk Basket) |
-| **PDF SPIN • NEW** | `Orange #FF5416` | Compresses supported static PDFs in a dedicated `pdf-lib` worker to a **Target MB** or **exact byte cap**, reporting `TARGET MET`, `ALREADY UNDER TARGET`, or `TARGET NOT MET`. | Static PDFs (encrypted, digitally signed, and fillable forms are safely excluded) |
+| **PDF SPIN • NEW** | `Orange #FF5416` | Compresses supported static PDFs (JPEG, Flate/lossless, grayscale, ICCBased, and safe Form figures down to a 72 DPI floor) in a dedicated `pdf-lib` worker to a **Target MB** or **exact byte cap**, reporting `TARGET MET`, `ALREADY UNDER TARGET`, or `TARGET NOT MET` with the exact limitation reason. | Static PDFs (encrypted, digitally signed, and fillable forms are safely excluded) |
 
 ### Room Fixtures & Post-Processing Studios
 
@@ -123,7 +123,7 @@ npx playwright test --config tests/pdf-probe.config.ts
 - **Zero Server Uploads:** Every image, GIF, video, and PDF stays strictly inside your browser tab. No backend API or file upload endpoint exists.
 - **First-Run AI Cache:** On your first **Wash** cycle, `briaai/RMBG-1.4` downloads from Hugging Face and caches locally in browser storage (`~88 MB` on WebGPU `fp16`, `~44 MB` on WASM `q8`). If offline, KILOWASH falls back to Sobel edge-barrier segmentation.
 - **Media Limits:** Video and animated GIF processing caps clip duration at **8 seconds** (`640 px` working dimension, `10 / 12 / 15 FPS`), and **Bulk Basket** processes up to **12 static images** sequentially per ZIP.
-- **PDF Limits:** **PDF Spin** accepts one static PDF at a time (`0.05–50 MB` or exact byte target). Encrypted, digitally signed, and fillable-form PDFs are rejected rather than stripped.
+- **PDF Limits:** **PDF Spin** accepts one static PDF at a time (`0.05–50 MB` or exact byte target, up to 100 pages / 36 MP per image), preserves selectable text and vectors, and compresses eligible raster images down to a **72 DPI** readability floor. Encrypted, digitally signed, and fillable-form PDFs are rejected rather than stripped, and missed targets display the specific constraint on the Care Tag.
 
 ---
 
