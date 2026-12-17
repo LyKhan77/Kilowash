@@ -137,3 +137,17 @@ test('PDF worker enforces the structural stream budget', async ({ page }) => {
   });
   expect(result).toContain('DOCUMENT COMPLEXITY LIMIT');
 });
+
+test('FlateDecode PNG Predictor images and predictor SMasks compress cleanly', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const path = '/tests/fixtures/pdf/probe.ts';
+    const { spinPngPredictorPdf } = await import(path);
+    return spinPngPredictorPdf();
+  });
+  expect(result.status).toBe('target-met');
+  expect(result.finalBytes).toBeLessThan(result.originalBytes * 0.5);
+  expect(result.pagesMatch).toBe(true);
+  expect(result.filter).toBe('/DCTDecode');
+  expect(result.hasDecodeParms).toBe(false);
+  expect(result.hasSmask).toBe(false);
+});

@@ -1,5 +1,5 @@
 import {
-  EncryptedPDFError, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef,
+  EncryptedPDFError, PDFArray, PDFDict, PDFDocument, PDFName, PDFNull, PDFNumber, PDFRawStream, PDFRef,
 } from 'pdf-lib';
 import { PDF_SOURCE_LIMIT, type PdfSpinPhase } from '../types/pdf';
 import { openBoundedPdf, PDF_OBJECT_LIMIT, PdfStructureError } from './pdfStructure';
@@ -22,8 +22,8 @@ const passes = [
   { quality: 0.45, maxDpi: 72 },
 ];
 
-const UNSUPPORTED_IMAGE_KEYS = ['Decode', 'DecodeParms', 'Mask', 'ImageMask', 'Alternates', 'SMaskInData'];
-const UNSUPPORTED_SMASK_KEYS = ['Decode', 'DecodeParms', 'Mask', 'SMask', 'ImageMask'];
+const UNSUPPORTED_IMAGE_KEYS = ['Decode', 'Mask', 'ImageMask', 'Alternates', 'SMaskInData'];
+const UNSUPPORTED_SMASK_KEYS = ['Decode', 'Mask', 'SMask', 'ImageMask'];
 
 function name(value: string): PDFName {
   return PDFName.of(value);
@@ -209,6 +209,82 @@ async function deflateBytes(data: Uint8Array): Promise<Uint8Array> {
     new Blob([Uint8Array.from(data)]).stream().pipeThrough(new CompressionStream('deflate')),
   ).arrayBuffer();
   return new Uint8Array(buffer);
+}
+
+function parseFlatePredictor(dict: PDFDict, width: number, channels: number): { predictor: number } | null {
+  const raw = dict.lookup(name('DecodeParms'));
+  if (!raw || raw === PDFNull) return { predictor: 1 };
+  const parms = raw instanceof PDFArray && raw.size() === 1 ? raw.lookup(0) : raw;
+  if (parms === PDFNull) return { predictor: 1 };
+  if (!(parms instanceof PDFDict)) return null;
+  const predictor = dictNumber(parms, 'Predictor') ?? 1;
+  if (predictor === 1) return { predictor: 1 };
+  if (predictor < 10 || predictor > 15) return null;
+  const colors = dictNumber(parms, 'Colors') ?? 1;
+  const bpc = dictNumber(parms, 'BitsPerComponent') ?? 8;
+  const columns = dictNumber(parms, 'Columns') ?? 1;
+  if (bpc !== 8 || colors !== channels || columns !== width) return null;
+  return { predictor };
+}
+
+function unfilterPngRows(encoded: Uint8Array, width: number, height: number, channels: number): Uint8Array | null {
+  const rowBytes = width * channels;
+  if (encoded.byteLength !== height * (rowBytes + 1)) return null;
+  const out = new Uint8Array(height * rowBytes);
+  for (let y = 0; y < height; y += 1) {
+    const srcStart = y * (rowBytes + 1);
+    const dstStart = y * rowBytes;
+    const filterType = encoded[srcStart];
+    const src = srcStart + 1;
+    if (filterType === 0) {
+      out.set(encoded.subarray(src, src + rowBytes), dstStart);
+    } else if (filterType === 1) {
+      for (let x = 0; x < rowBytes; x += 1) {
+        const left = x >= channels ? out[dstStart + x - channels] : 0;
+        out[dstStart + x] = (encoded[src + x] + left) & 0xff;
+      }
+    } else if (filterType === 2) {
+      for (let x = 0; x < rowBytes; x += 1) {
+        const up = y > 0 ? out[dstStart - rowBytes + x] : 0;
+        out[dstStart + x] = (encoded[src + x] + up) & 0xff;
+      }
+    } else if (filterType === 3) {
+      for (let x = 0; x < rowBytes; x += 1) {
+        const left = x >= channels ? out[dstStart + x - channels] : 0;
+        const up = y > 0 ? out[dstStart - rowBytes + x] : 0;
+        out[dstStart + x] = (encoded[src + x] + ((left + up) >> 1)) & 0xff;
+      }
+    } else if (filterType === 4) {
+      for (let x = 0; x < rowBytes; x += 1) {
+        const a = x >= channels ? out[dstStart + x - channels] : 0;
+        const b = y > 0 ? out[dstStart - rowBytes + x] : 0;
+        const c = x >= channels && y > 0 ? out[dstStart - rowBytes + x - channels] : 0;
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        const pr = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+        out[dstStart + x] = (encoded[src + x] + pr) & 0xff;
+      }
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
+
+async function decodeFlatePixels(
+  data: Uint8Array,
+  dict: PDFDict,
+  width: number,
+  height: number,
+  channels: number,
+): Promise<Uint8Array | null> {
+  const info = parseFlatePredictor(dict, width, channels);
+  if (!info) return null;
+  if (info.predictor === 1) return inflateBytes(data, width * height * channels);
+  const inflated = await inflateBytes(data, height * (width * channels + 1));
+  return inflated ? unfilterPngRows(inflated, width, height, channels) : null;
 }
 
 interface DoPlacement { resource: string; matrix: DOMMatrix }
@@ -548,6 +624,13 @@ async function compressImages(doc: PDFDocument, pass: (typeof passes)[number]): 
       stats.skippedUnsupported += 1;
       continue;
     }
+    const validDecodeParms = filter === '/FlateDecode'
+      ? parseFlatePredictor(stream.dict, width, colorInfo.channels) !== null
+      : !stream.dict.has(name('DecodeParms'));
+    if (!validDecodeParms) {
+      stats.skippedUnsupported += 1;
+      continue;
+    }
     if (currentDpi < MIN_DPI) {
       stats.skippedLowRes += 1;
       continue;
@@ -569,6 +652,11 @@ async function compressImages(doc: PDFDocument, pass: (typeof passes)[number]): 
       const rawRef = stream.dict.get(name('SMask'));
       const lookedUp = stream.dict.lookup(name('SMask'));
       const smaskFilter = lookedUp instanceof PDFRawStream ? singleFilterName(lookedUp.dict) : null;
+      const validSmaskParms = lookedUp instanceof PDFRawStream && (
+        smaskFilter === '/FlateDecode'
+          ? parseFlatePredictor(lookedUp.dict, width, 1) !== null
+          : !lookedUp.dict.has(name('DecodeParms'))
+      );
       const validSmask = lookedUp instanceof PDFRawStream
         && dictName(lookedUp.dict, 'Subtype') === '/Image'
         && dictName(lookedUp.dict, 'ColorSpace') === '/DeviceGray'
@@ -576,6 +664,7 @@ async function compressImages(doc: PDFDocument, pass: (typeof passes)[number]): 
         && dictNumber(lookedUp.dict, 'Width') === width
         && dictNumber(lookedUp.dict, 'Height') === height
         && (smaskFilter === '/FlateDecode' || smaskFilter === '')
+        && validSmaskParms
         && !UNSUPPORTED_SMASK_KEYS.some((key) => lookedUp.dict.has(name(key)));
       if (!validSmask) {
         stats.skippedUnsupported += 1;
@@ -586,7 +675,7 @@ async function compressImages(doc: PDFDocument, pass: (typeof passes)[number]): 
       const smaskRaw = lookedUp.getContents();
       smaskRawBytes = smaskRaw.byteLength;
       smaskBytes = smaskFilter === '/FlateDecode'
-        ? await inflateBytes(smaskRaw, pixels)
+        ? await decodeFlatePixels(smaskRaw, lookedUp.dict, width, height, 1)
         : (smaskRaw.byteLength === pixels ? smaskRaw : null);
       if (!smaskBytes) {
         stats.skippedUnsupported += 1;
@@ -641,7 +730,7 @@ async function compressImages(doc: PDFDocument, pass: (typeof passes)[number]): 
       } else {
         const expected = pixels * colorInfo.channels;
         const decodedRaw = filter === '/FlateDecode'
-          ? await inflateBytes(rawBytes, expected)
+          ? await decodeFlatePixels(rawBytes, stream.dict, width, height, colorInfo.channels)
           : (rawBytes.byteLength === expected ? rawBytes : null);
         if (!decodedRaw) {
           stats.skippedUnsupported += 1;
@@ -672,6 +761,7 @@ async function compressImages(doc: PDFDocument, pass: (typeof passes)[number]): 
 
     const attributes = stream.dict.clone();
     attributes.set(name('Filter'), name('DCTDecode'));
+    attributes.delete(name('DecodeParms'));
     // OffscreenCanvas JPEG export is always 3-channel YCbCr/RGB; update 1-channel color spaces to match.
     if (!colorInfo.keepColorSpace) {
       attributes.set(name('ColorSpace'), name('DeviceRGB'));
@@ -695,6 +785,7 @@ async function compressImages(doc: PDFDocument, pass: (typeof passes)[number]): 
       if (nextSmaskRaw) {
         const smaskDict = smaskObj.dict.clone();
         smaskDict.set(name('Filter'), name('FlateDecode'));
+        smaskDict.delete(name('DecodeParms'));
         smaskDict.set(name('Width'), PDFNumber.of(targetW));
         smaskDict.set(name('Height'), PDFNumber.of(targetH));
         const newSmaskRef = doc.context.register(PDFRawStream.of(smaskDict, nextSmaskRaw));

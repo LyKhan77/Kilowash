@@ -266,3 +266,76 @@ export async function cancelAndRetry() {
   }
   return { cancelled, retry: await inspectFixture('small.pdf') };
 }
+
+function encodePngPredictorRows(raw: Uint8Array, width: number, height: number, channels: number): Uint8Array {
+  const rowBytes = width * channels;
+  const out = new Uint8Array(height * (rowBytes + 1));
+  for (let y = 0; y < height; y += 1) {
+    const src = y * rowBytes;
+    const dst = y * (rowBytes + 1);
+    const filter = y % 2 === 0 ? 2 : 4;
+    out[dst] = filter;
+    for (let x = 0; x < rowBytes; x += 1) {
+      let pred = 0;
+      if (filter === 2) {
+        pred = y > 0 ? raw[src - rowBytes + x] : 0;
+      } else {
+        const a = x >= channels ? raw[src + x - channels] : 0;
+        const b = y > 0 ? raw[src - rowBytes + x] : 0;
+        const c = x >= channels && y > 0 ? raw[src - rowBytes + x - channels] : 0;
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        pred = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      out[dst + 1 + x] = (raw[src + x] - pred) & 0xff;
+    }
+  }
+  return out;
+}
+
+export async function spinPngPredictorPdf() {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([612, 792]);
+  const w = 500;
+  const h = 500;
+  const maskRaw = new Uint8Array(w * h).fill(255);
+  const maskPred = encodePngPredictorRows(maskRaw, w, h, 1);
+  const maskRef = doc.context.register(doc.context.flateStream(maskPred, {
+    Type: 'XObject', Subtype: 'Image', Width: w, Height: h, ColorSpace: 'DeviceGray', BitsPerComponent: 8,
+    DecodeParms: { Predictor: 12, Colors: 1, BitsPerComponent: 8, Columns: w },
+  }));
+  const imgRaw = makePatternBytes(w, h, 3, 73);
+  const imgPred = encodePngPredictorRows(imgRaw, w, h, 3);
+  const imgRef = doc.context.register(doc.context.flateStream(imgPred, {
+    Type: 'XObject', Subtype: 'Image', Width: w, Height: h, ColorSpace: 'DeviceRGB', BitsPerComponent: 8,
+    SMask: maskRef,
+    DecodeParms: { Predictor: 15, Colors: 3, BitsPerComponent: 8, Columns: w },
+  }));
+  page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: { ImPred: imgRef } }));
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(
+    'q 250 0 0 250 50 400 cm /ImPred Do Q\n',
+  )));
+
+  const rawBytes = await doc.save({ useObjectStreams: false });
+  const input = new File([Uint8Array.from(rawBytes)], 'predictor.pdf', { type: 'application/pdf' });
+  const abort = new AbortController();
+  const load = await inspectPdf(input, abort.signal);
+  const result = await spinPdf(load, Math.floor(rawBytes.byteLength * 0.4), abort.signal, () => {});
+  const [original, output] = await Promise.all([documentFacts(input), documentFacts(result.output)]);
+
+  const outDoc = await PDFDocument.load(await result.output.arrayBuffer(), { updateMetadata: false });
+  const xobj = outDoc.getPage(0).node.Resources()?.lookup(PDFName.of('XObject')) as { lookup: (k: PDFName) => unknown };
+  const outImg = xobj.lookup(PDFName.of('ImPred')) as PDFRawStream;
+
+  return {
+    status: result.status,
+    originalBytes: result.originalBytes,
+    finalBytes: result.finalBytes,
+    pagesMatch: JSON.stringify(output.pages) === JSON.stringify(original.pages),
+    filter: outImg.dict.lookup(PDFName.of('Filter'))?.toString(),
+    hasDecodeParms: outImg.dict.has(PDFName.of('DecodeParms')),
+    hasSmask: outImg.dict.has(PDFName.of('SMask')),
+  };
+}
