@@ -26,10 +26,11 @@ test('keeps the best usable result and original when appropriate', async () => {
   const original = new Blob(['original']);
   const smaller = new Blob(['small']);
   async function* candidates(...blobs: Blob[]) { yield* blobs; }
-  expect(await selectPdfSpinResult(original, 4, candidates(smaller, original)))
-    .toMatchObject({ status: 'target-not-met', output: smaller, finalBytes: 5 });
-  expect(await selectPdfSpinResult(original, 4, candidates(original)))
-    .toMatchObject({ status: 'no-size-reduction', output: original });
-  expect(await selectPdfSpinResult(original, 8, candidates(smaller)))
-    .toMatchObject({ status: 'already-under-target', output: original });
+  expect(await selectPdfSpinResult(original, 4, candidates(smaller, original), () => 'REACHED 72 DPI FLOOR.'))
+    .toMatchObject({ status: 'target-not-met', output: smaller, finalBytes: 5, reason: 'REACHED 72 DPI FLOOR.' });
+  expect(await selectPdfSpinResult(original, 4, candidates(original), () => 'NO IMAGES FOUND.'))
+    .toMatchObject({ status: 'no-size-reduction', output: original, reason: 'NO IMAGES FOUND.' });
+  const underTarget = await selectPdfSpinResult(original, 8, candidates(smaller), () => 'SHOULD NOT APPEAR');
+  expect(underTarget).toMatchObject({ status: 'already-under-target', output: original });
+  expect(underTarget.reason).toBeUndefined();
 });

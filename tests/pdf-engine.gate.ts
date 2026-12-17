@@ -31,14 +31,47 @@ test('digital image rewrite preserves document structure', async ({ page }) => {
   expect(result.output.pages[1].rotation).toBe(90);
 });
 
-test('unsafe image usage is preserved', async ({ page }) => {
+test('shared image compresses safely under 72 DPI floor while unsafe edges stay intact', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const path = '/tests/fixtures/pdf/probe.ts';
-    const { spinFixture } = await import(path);
-    return spinFixture('shared-image.pdf', 54_000);
+    const { spinFixture, spinUnsafeEdgePdf } = await import(path);
+    return {
+      shared: await spinFixture('shared-image.pdf', 54_000),
+      formNoResources: await spinUnsafeEdgePdf('form-no-resources'),
+      lowDpi: await spinUnsafeEdgePdf('low-dpi'),
+      cmyk: await spinUnsafeEdgePdf('cmyk'),
+    };
   });
-  expect(result.outputImageBytes).toEqual(result.originalImageBytes);
-  expect(result.output.pages).toEqual(result.original.pages);
+  expect(result.shared.output.pages).toEqual(result.shared.original.pages);
+  expect(result.shared.outputImageBytes).toBeLessThan(result.shared.originalImageBytes);
+
+  expect(result.formNoResources.outputImageBytes).toEqual(result.formNoResources.originalImageBytes);
+  expect(result.formNoResources.reason).toContain('FORM GRAPHICS');
+
+  expect(result.lowDpi.outputImageBytes).toEqual(result.lowDpi.originalImageBytes);
+  expect(result.lowDpi.reason).toContain('72 DPI');
+
+  expect(result.cmyk.outputImageBytes).toEqual(result.cmyk.originalImageBytes);
+  expect(result.cmyk.reason).toContain('UNSUPPORTED FORMATS');
+});
+
+test('FlateDecode RGB/Gray images, opaque/alpha SMasks, and Form XObjects with Resources compress safely', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const path = '/tests/fixtures/pdf/probe.ts';
+    const { spinFlateAndFormPdf } = await import(path);
+    return spinFlateAndFormPdf();
+  });
+  expect(result.status).toBe('target-met');
+  expect(result.finalBytes).toBeLessThan(result.originalBytes * 0.5);
+  expect(result.pagesMatch).toBe(true);
+  expect(result.opaqueFilter).toBe('/DCTDecode');
+  expect(result.opaqueHasSmask).toBe(false);
+  expect(result.alphaFilter).toBe('/DCTDecode');
+  expect(result.alphaHasSmask).toBe(true);
+  expect(result.alphaDimsMatchMask).toBe(true);
+  expect(result.grayFilter).toBe('/DCTDecode');
+  expect(result.grayColorSpace).toBe('/DeviceRGB');
+  expect(result.nestedFilter).toBe('/DCTDecode');
 });
 
 test('passive preview uses local assets', async ({ page }) => {
